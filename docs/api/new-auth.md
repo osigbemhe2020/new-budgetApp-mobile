@@ -5,7 +5,7 @@
 This document contains only results recorded from probes of the deployed service. Each entry states the request used and the response observed. Full dated entries are in `auth-baseline.md` under the IDs cited here. No behavior inferred from backend source code is included as an established contract.
 
 Labels used below:
-- **CONFIRMED** (date, entry ID): probed again on 2026-12-08.
+- **CONFIRMED** (date, entry ID): observed by a probe on the stated date. Most probes ran on 2026-12-08; the re-runs of P04 and P10 ran on 2026-12-09.
 - ~~Struck text~~ **SUPERSEDED** (date, entry ID): a previous claim that a 2026-12-08 probe contradicts. Kept so a reader can tell what changed.
 - **UNVERIFIED**: recorded by an earlier revision, not re-probed on 2026-12-08. Do not build against it.
 
@@ -42,7 +42,7 @@ The previous revision used Postman and `scripts/probe-password-boundary.sh`. ~~M
 | Question | Observed | Entry |
 |---|---|---|
 | Where is the token returned? | Top-level `token` field of the signup and signin responses | CONFIRMED 2026-12-08, P02-username, P05 |
-| Where does the API expect it? | The token is sent in the request's `Authorization` header and the profile call returned `200` (P10). The `Bearer` scheme is carried over from the previous revision: UNVERIFIED (the header line was not captured) | `Authorization` header CONFIRMED 2026-12-09, P10; `Bearer` scheme UNVERIFIED |
+| How does the API expect the token? | **UNVERIFIED.** The header name and scheme (`Authorization: Bearer <token>`) are carried over from the previous revision. Observed on 2026-12-09 (P10): `GET /auth/profile` returned `200` when the account's token was supplied through Postman's Authorization tab. The header line Postman sent was not captured, so this does not establish what arrived at the service | UNVERIFIED; related observation P10 |
 | Claims | `id` (the `userId`), `email`, `iat`, `exp` | CONFIRMED 2026-12-08, P05b |
 | Lifetime | 1 day: `exp` minus `iat` is 86,400 s (signup token and signin token) | CONFIRMED 2026-12-08, P05b; ~~7 days~~ SUPERSEDED |
 | Accepted anywhere else (cookie, query)? | Not probed | UNVERIFIED |
@@ -131,7 +131,7 @@ Decoded locally from the signin token: claims `id` (27), `email`, `iat`, `exp`; 
 
 ## GET `/auth/profile`
 
-**Headers:** `Authorization` carrying the token (scheme `Bearer` per the previous revision, UNVERIFIED). No body and no `Content-Type`.
+**Headers:** how the token is sent is **UNVERIFIED** (see the Token table; the carried-over form is `Authorization: Bearer <token>`). No body and no `Content-Type`.
 
 ### CONFIRMED 2026-12-09: valid token (P10, re-run; first run 2026-12-08)
 
@@ -171,5 +171,6 @@ Decoded locally from the signin token: claims `id` (27), `email`, `iat`, `exp`; 
 - whether `username` must be unique (the old duplicate-name `500` used the old field `name`)
 - signup name-field aliases other than `name` and `username`
 - the full device response bodies: DevTools could not display them (Content-Encoding `br`); D01's body is identified by its ETag matching the Postman body
+- the header name and scheme the service requires for the token (P10 shows only that a request built by Postman's Authorization tab was accepted)
 - token claims beyond `id`, `email`, `iat`, `exp`; token behavior after expiry; server-side revocation
 - the login response for an unregistered email; profile behavior for a deleted user

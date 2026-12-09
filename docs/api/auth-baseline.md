@@ -113,7 +113,7 @@ Status: confirmed (the decoded claims; the signature was not checked)
 ### P10 Profile, valid token
 Date/time (UTC): 2026-12-09 04:37:08 (response `Date` header, Postman Headers tab). This is a re-run: the first run on 2026-12-08 captured the body but not the status.
 Method: Postman
-Request: `GET {{baseUrl}}/auth/profile`, no body. The token of the account from P02-username was supplied through Postman's Authorization tab (the resulting header line was not captured, so the `Bearer` scheme is not confirmed by this entry).
+Request: `GET {{baseUrl}}/auth/profile`, no body. The token of the account from P02-username was supplied through Postman's Authorization tab (the header line Postman sent was not captured, so this entry does not establish the header name or scheme that arrived at the service).
 Response: `200 OK`
 Body:
 ```json
