@@ -1,9 +1,9 @@
 # Auth baseline record
 
-**Purpose:** evidence for `auth.md`. Each entry below states what was sent, what came back, when, and how it was captured. Docs only; no application or service code was changed.
+**Purpose:** evidence for `new-auth.md`. Each entry below states what was sent, what came back, when, and how it was captured. Docs only; no application or service code was changed.
 
 **Service base URL:** `https://site--new-budgetapp-backend--vl2lrdxwsxyp.code.run`
-**Date of all entries:** 2026-12-08 (UTC)
+**Dates (UTC):** 2026-12-08 for all entries except the re-runs of P04 and P10, which are 2026-12-09
 **Device:** Xiaomi 23106RN0DA (Android, physical phone), Expo dev client served by `npx expo start --dev-client`. App commit: not recorded.
 **Secrets:** no password and no token appears in this file. They are written `<PASSWORD>` and `<TOKEN>`. Probe emails use `example.com`; the tester's own email is written `<EMAIL>`.
 
@@ -72,14 +72,14 @@ Observation: a name is required, and the missing field is reported as `username`
 Status: confirmed
 
 ### P04 Duplicate signup (same email, new username)
-Date/time (UTC): 2026-12-08, time not captured
-Method: Postman
-Request: `POST /auth/signup`, header `Content-Type: application/json`
-Body: `{"email":"probe-1796729372654-471796@example.com","username":"<new never-used username>","password":"<PASSWORD>"}`
-Response status: **NOT CAPTURED. Re-run required (see "Open items").**
+Date/time (UTC): 2026-12-09 04:34:35 (response `Date` header, Postman Headers tab). This is a re-run: the first run on 2026-12-08 captured the body but not the status.
+Method: Postman (status, body and headers read from the response pane)
+Request: `POST {{baseUrl}}/auth/signup`, header `Content-Type: application/json` (`baseUrl` is the service base URL above)
+Body: `{"email":"probe-1796729372654-471796@example.com","username":"{{username}}","password":"<PASSWORD>"}`. The email is the account created in P02-username; `{{username}}` is a Postman variable set to a new value on each send by the collection pre-request script (resolved value not captured).
+Response: `400 Bad Request`
 Body: `{"message":"User already exists"}`
-Observation: re-using the email of the account from P02-username is rejected with this body. The username was new, so the rejection is not caused by username reuse.
-Status: body confirmed; status unverified until re-run
+Observation: re-using the email of an existing account is rejected with `400` and this body. The username was new, so the rejection is not caused by username reuse.
+Status: confirmed
 
 ### P05 Signin, correct credentials
 Date/time (UTC): 2026-12-08 11:56:15. Taken from the token's `iat` (1796730975).
@@ -111,10 +111,10 @@ Lifetime: `exp` minus `iat` is 86,400 seconds (1 day) for both the signup token 
 Status: confirmed (the decoded claims; the signature was not checked)
 
 ### P10 Profile, valid token
-Date/time (UTC): 2026-12-08, time not captured (run after P05)
+Date/time (UTC): 2026-12-09 04:37:08 (response `Date` header, Postman Headers tab). This is a re-run: the first run on 2026-12-08 captured the body but not the status.
 Method: Postman
-Request: `GET /auth/profile`, header `Authorization: Bearer <TOKEN>`, no body
-Response status: **NOT CAPTURED. Re-run required (see "Open items").**
+Request: `GET {{baseUrl}}/auth/profile`, no body. The token of the account from P02-username was supplied through Postman's Authorization tab (the resulting header line was not captured, so the `Bearer` scheme is not confirmed by this entry).
+Response: `200 OK`
 Body:
 ```json
 {
@@ -128,7 +128,7 @@ Body:
 }
 ```
 Observation: profile returns `user.userId`, `username`, `email` and `created_at`. `userId` (27) and `created_at` match the signin response in P05.
-Status: body confirmed; status unverified until re-run
+Status: confirmed
 
 **Which value identifies the account (service side):** `userId`, a number.
 
@@ -173,11 +173,6 @@ Observation: the app stores the service's current user object but reads the old 
 Status: confirmed
 
 ---
-
-## Open items (must be closed before this record is final)
-
-1. **P04 status and time.** Re-send the duplicate signup in Postman (the account `probe-1796729372654-471796@example.com` still exists), with a new never-used `username`. Record the status line and time from the Postman Console, then replace the "NOT CAPTURED" line in P04.
-2. **P10 status and time.** Sign in again (P05), then send `GET /auth/profile` with the new token. Record the status and time from the Console, then replace the "NOT CAPTURED" line in P10.
 
 ## Summary
 

@@ -1,6 +1,5 @@
 # Authentication API contract
 
-
 **Base URL:** `https://site--new-budgetapp-backend--vl2lrdxwsxyp.code.run`
 
 This document contains only results recorded from probes of the deployed service. Each entry states the request used and the response observed. Full dated entries are in `auth-baseline.md` under the IDs cited here. No behavior inferred from backend source code is included as an established contract.
@@ -24,7 +23,7 @@ Labels used below:
 
 ## Probe method
 
-Service probes: Postman against the deployed service, 2026-12-08. JSON probes used `Content-Type: application/json`. The profile probe used the header `Authorization: Bearer <token>`, where `<token>` came from the signin probe. Every signup probe used a fresh, never-registered email of the shape `probe-<run-id>-<n>@example.com` and a never-used `username`, so a reused value could not be mistaken for a field-validation failure. Passwords and tokens are not recorded; they appear as `<PASSWORD>` and `<TOKEN>`.
+Service probes: Postman against the deployed service, 2026-12-08. JSON probes used `Content-Type: application/json`. The profile probe passed the token of the signed-in account through Postman's Authorization tab. Every signup probe used a fresh, never-registered email of the shape `probe-<run-id>-<n>@example.com` and a never-used `username`, so a reused value could not be mistaken for a field-validation failure. Passwords and tokens are not recorded; they appear as `<PASSWORD>` and `<TOKEN>`.
 
 Device probes: physical phone (Xiaomi 23106RN0DA), Expo dev client, React Native DevTools (Expo Network and Components tabs). Where DevTools could not display a compressed response body, the entry says so.
 
@@ -32,7 +31,7 @@ The previous revision used Postman and `scripts/probe-password-boundary.sh`. ~~M
 
 ### Superseded results
 
-- ~~Signup name field is `name`; success is `201 Created` with `user.UserID`, `user.FullName`, `user.Email`.~~ **SUPERSEDED** (2026-12-08) by P01, P02-username, P03: the name field is `username`, and the user object uses `userId`, `username`, `email`. Status of the success response: `200` as reported in P02-username `[confirm]`.
+- ~~Signup name field is `name`; success is `201 Created` with `user.UserID`, `user.FullName`, `user.Email`.~~ **SUPERSEDED** (2026-12-08) by P01, P02-username, P03: the name field is `username`, and the user object uses `userId`, `username`, `email`. Status of the success response: `200`, as reported by the tester in P02-username.
 - ~~Missing `name` on signup returns a generic `500`.~~ **SUPERSEDED** (2026-12-08) by P03: it returns `400` with `{"message":"Username is required","field":"username"}`.
 - ~~Login and profile user objects use `UserID`, `FullName`, `Email`.~~ **SUPERSEDED** (2026-12-08) by P05, P10: they use `userId`, `username`, `email`, with `created_at`.
 - ~~Token expiry is 7 days.~~ **SUPERSEDED** (2026-12-08) by P05b: 1 day (86,400 s).
@@ -43,7 +42,7 @@ The previous revision used Postman and `scripts/probe-password-boundary.sh`. ~~M
 | Question | Observed | Entry |
 |---|---|---|
 | Where is the token returned? | Top-level `token` field of the signup and signin responses | CONFIRMED 2026-12-08, P02-username, P05 |
-| Where does the API expect it? | Request header `Authorization: Bearer <token>` | CONFIRMED 2026-12-08, P10 `[confirm]` |
+| Where does the API expect it? | The token is sent in the request's `Authorization` header and the profile call returned `200` (P10). The `Bearer` scheme is carried over from the previous revision: UNVERIFIED (the header line was not captured) | `Authorization` header CONFIRMED 2026-12-09, P10; `Bearer` scheme UNVERIFIED |
 | Claims | `id` (the `userId`), `email`, `iat`, `exp` | CONFIRMED 2026-12-08, P05b |
 | Lifetime | 1 day: `exp` minus `iat` is 86,400 s (signup token and signin token) | CONFIRMED 2026-12-08, P05b; ~~7 days~~ SUPERSEDED |
 | Accepted anywhere else (cookie, query)? | Not probed | UNVERIFIED |
@@ -60,7 +59,7 @@ The previous revision used Postman and `scripts/probe-password-boundary.sh`. ~~M
 
 **Request:** `{"email":"probe-<run-id>-<n>@example.com","username":"<never-used username>","password":"<PASSWORD>"}`
 
-**Response:** `200` as reported `[confirm status]`
+**Response:** `200` (reported by the tester; the Postman capture was not saved)
 
 ```json
 {
@@ -84,10 +83,10 @@ The mobile app sent this request shape on 2026-12-08 and received the same body 
 **Request:** `{"email":"<fresh email>","password":"<PASSWORD>"}`
 **Response:** `400 Bad Request`, `{"message":"Username is required","field":"username"}`
 
-### CONFIRMED 2026-12-08: duplicate email (P04)
+### CONFIRMED 2026-12-09: duplicate email (P04, re-run; first run 2026-12-08)
 
 **Request:** the email of the account created in P02-username, with a new never-used `username`.
-**Response:** `{"message":"User already exists"}`, status `[confirm; previously 400]`
+**Response:** `400 Bad Request`, `{"message":"User already exists"}` (response `Date` 2026-12-09 04:34:35 GMT)
 
 ### UNVERIFIED (carried over, not re-probed on 2026-12-08)
 
@@ -132,11 +131,11 @@ Decoded locally from the signin token: claims `id` (27), `email`, `iat`, `exp`; 
 
 ## GET `/auth/profile`
 
-**Headers:** `Authorization: Bearer <token>`. No body and no `Content-Type`.
+**Headers:** `Authorization` carrying the token (scheme `Bearer` per the previous revision, UNVERIFIED). No body and no `Content-Type`.
 
-### CONFIRMED 2026-12-08: valid token (P10)
+### CONFIRMED 2026-12-09: valid token (P10, re-run; first run 2026-12-08)
 
-**Response:** status `[confirm; expected 200]`
+**Response:** `200 OK` (response `Date` 2026-12-09 04:37:08 GMT)
 
 ```json
 {
