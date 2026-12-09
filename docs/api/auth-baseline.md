@@ -1,145 +1,186 @@
 # Auth baseline record
 
-**Purpose:** record how the app fails today and what the deployed service accepts and returns. Docs only. No app or service code is changed by this ticket.
+**Purpose:** evidence for `auth.md`. Each entry below states what was sent, what came back, when, and how it was captured. Docs only; no application or service code was changed.
 
 **Service base URL:** `https://site--new-budgetapp-backend--vl2lrdxwsxyp.code.run`
-**Record started (UTC):** 2026-12-08
-**Build / device:** app version or commit `____`, device model `____`, OS `____`
+**Date of all entries:** 2026-12-08 (UTC)
+**Device:** Xiaomi 23106RN0DA (Android, physical phone), Expo dev client served by `npx expo start --dev-client`. App commit: not recorded.
+**Secrets:** no password and no token appears in this file. They are written `<PASSWORD>` and `<TOKEN>`. Probe emails use `example.com`; the tester's own email is written `<EMAIL>`.
 
-**Secrets rule:** no password and no token appears in this file. Write `<PASSWORD>` and `<TOKEN>`. Before saving, run `grep -iE "password|token|bearer|eyJ" auth-baseline.md` and read every hit.
+**Methods**
+- *Postman*: requests sent from Postman against the deployed service. The Postman Console line (timestamp, resolved request) was not saved for every probe; each entry says what its time is based on.
+- *Device*: React Native DevTools, Expo Network tab (URL, status, headers, payload) and Components tab (stored session), plus read-only inspection of the app source with `grep` and `sed`. DevTools could not display response bodies for this service: they are Brotli-compressed (`Content-Encoding: br`) and the Response tab showed unreadable bytes.
 
-**Entry template**
+## Probes run
 
-```
-### [ID] Title
-Date/time (UTC):
-Method: device | curl
-Request: METHOD URL, headers (redacted), body (redacted)
-Response: status, body (redacted)
-Observation:
-Status: confirmed | unverified
-```
+| ID | Probe |
+|---|---|
+| P01 | Signup, name sent as `name` (the old contract shape) |
+| P02-username | Signup, name sent as `username` (successful signup) |
+| P03 | Signup, no name field |
+| P04 | Duplicate signup (same email, new username) |
+| P05, P05b | Signin; token claims decoded locally |
+| P10 | Profile with the signin token |
+| D01 | Device: signup with a fresh email |
+| D02 | Device: signin as a returning user |
 
----
-
-## Part 1: Device reproductions (manual, real device, deployed service)
-
-Route the phone through a proxy (Charles, mitmproxy or Proxyman) or turn on the app's network debug logging. The request and response must come from the capture, not from memory.
-
-### D01 Signup with a fresh email fails (AC 1)
-
-Date/time (UTC): `____`
-Method: device
-Steps: fresh install or cleared app data; sign up with a never-used email (for example `qa+1208a@yourdomain.com`), a never-used name, and a password.
-Request sent by the app: `POST ____`
-Headers: `____` (token redacted)
-Body: `{ "email": "____", "<field that carries the name>": "____", "password": "<PASSWORD>" }`
-Response received: status `____`, body `____`
-What the user sees on screen: `____`
-Observation: `____` (note only; do not diagnose yet)
-Status: confirmed | unverified
-
-### D02 Returning user loses the entries section (AC 2)
-
-Date/time (UTC): `____`
-Method: device
-Steps: sign in as an existing account, open the screen where entries should appear.
-Signin request / response (status, token redacted): `____`
-**Identity value the app held at that moment:** kind `____` (email / username / numeric id / UUID / token subject), form `____`, example `____`.
-Where it was read from: debug log | storage inspection | breakpoint
-Entries screen request: `GET ____` (does the identity value appear in the path or query? `____`)
-Entries screen response: status `____`, body `____`
-What the user sees on screen: `____`
-Observation: `____`
-Status: confirmed | unverified
+**Not run on 2026-12-08** (their contract entries stay UNVERIFIED): signup with other name keys (`fullName`, `full_name`, `FullName`, `displayName`); signin with wrong password, unknown email, missing password, missing email; profile with no token and with a malformed token; signup with email omitted, password omitted, empty email, invalid email; two signups sharing one username; logout; password length; forgot/reset password; expired token.
 
 ---
 
-## Part 2: Service probes (Postman)
+## Service probes (Postman)
 
+### P01 Signup, field `name`
+Date/time (UTC): 2026-12-08, time not captured (run before P02-username)
+Method: Postman
+Request: `POST /auth/signup`, header `Content-Type: application/json`
+Body: `{"email":"<fresh probe email>","name":"<never-used name>","password":"<PASSWORD>"}`
+Response: `400 Bad Request`
+Body: `{"message":"Username is required","field":"username"}`
+Observation: with the name sent as `name`, signup is rejected and the service names `username` as the missing field.
+Status: confirmed
 
+### P02-username Signup, field `username` (successful signup)
+Date/time (UTC): 2026-12-08 11:29:39. Taken from the token's `iat` (1796729379) and from `user.created_at` of the same account in P05.
+Method: Postman
+Request: `POST /auth/signup`, header `Content-Type: application/json`
+Body: `{"email":"probe-1796729372654-471796@example.com","username":"Probe 1796729372654-471796","password":"<PASSWORD>"}`
+Response: `200` (reported by the tester; the Console line was not saved)
+Body:
+```json
+{
+  "message": "User added successfully",
+  "user": {
+    "userId": 27,
+    "username": "Probe 1796729372654-471796",
+    "email": "probe-1796729372654-471796@example.com"
+  },
+  "token": "<TOKEN>"
+}
+```
+Observation: signup accepts `username`. The username is echoed at `user.username`. The account id is `user.userId` (27). No creation time is returned. The token is top-level `token`.
+Status: confirmed
 
-| ID | Probe | Answers |
-|---|---|---|
-| P01 | Signup with field `name` (old contract shape) | AC 3 successful signup; AC 4 does `name` still work |
-| P02-* | Signup with `fullName`, `full_name`, `FullName`, `username`, `displayName` | AC 4 which field carries the name (the log says whether the name was echoed back and at which key) |
-| P03 | Signup with no name field | AC 4 is a name required |
-| P04 | Duplicate signup: same email, new name | AC 3 duplicate signup |
-| P05 / P05b | Signin; token claims decoded locally | AC 4 signin return; which value identifies the account; expiry |
-| P06 / P07 | Signin with wrong password / unknown fresh email | AC 4 signin errors |
-| P08 / P09 | Signin with password or email omitted | AC 4 signin errors |
-| P10 | Profile, valid token | AC 3 profile with account id and creation time |
-| P11 / P12 | Profile, no token / malformed token | AC 4 profile errors |
-| P13-P16 | Signup with email omitted, password omitted, empty email, invalid email format | AC 5 negative probes (fresh email, fresh name each) |
-| P17a / P17b | Two fresh emails, same new name | AC 4 is the name unique |
+### P03 Signup, no name field
+Date/time (UTC): 2026-12-08, time not captured
+Method: Postman
+Request: `POST /auth/signup`, header `Content-Type: application/json`
+Body: email and password only, no `username` and no `name` (as specified by the probe; the Console line was not saved): `{"email":"<fresh probe email>","password":"<PASSWORD>"}`
+Response: `400 Bad Request`
+Body: `{"message":"Username is required","field":"username"}`
+Observation: a name is required, and the missing field is reported as `username`.
+Status: confirmed
 
-**Which value identifies the account?** After the run, compare these and write the answer in one line:
+### P04 Duplicate signup (same email, new username)
+Date/time (UTC): 2026-12-08, time not captured
+Method: Postman
+Request: `POST /auth/signup`, header `Content-Type: application/json`
+Body: `{"email":"probe-1796729372654-471796@example.com","username":"<new never-used username>","password":"<PASSWORD>"}`
+Response status: **NOT CAPTURED. Re-run required (see "Open items").**
+Body: `{"message":"User already exists"}`
+Observation: re-using the email of the account from P02-username is rejected with this body. The username was new, so the rejection is not caused by username reuse.
+Status: body confirmed; status unverified until re-run
 
-| Source | Id key and value | Matches the value the app held in D02? |
-|---|---|---|
-| Signup (P01 or the accepted P02 variant) | `____` | `____` |
-| Signin (P05) | `____` | `____` |
-| Token claims (P05b) | `____` | `____` |
-| Profile (P10) | `____` | `____` |
+### P05 Signin, correct credentials
+Date/time (UTC): 2026-12-08 11:56:15. Taken from the token's `iat` (1796730975).
+Method: Postman
+Request: `POST /auth/login`, header `Content-Type: application/json`
+Body: `{"email":"probe-1796729372654-471796@example.com","password":"<PASSWORD>"}`
+Response: `200 OK`
+Body:
+```json
+{
+  "message": "Login successful",
+  "user": {
+    "userId": 27,
+    "username": "Probe 1796729372654-471796",
+    "email": "probe-1796729372654-471796@example.com",
+    "created_at": "2026-12-08T11:29:39.000Z"
+  },
+  "token": "<TOKEN>"
+}
+```
+Observation: signin returns `user.userId` (27, the same as signup), `username`, `email`, `created_at`, and a top-level `token`.
+Status: confirmed
 
-Probe entries go here:
+### P05b Token claims (decoded locally; token not recorded)
+Date/time (UTC): 2026-12-08, decoded from the P02-username token (iat 11:29:39) and the P05 token (iat 11:56:15)
+Method: base64 decode of the token payload by the assistant from the pasted tokens
+Claims in both tokens: `id` (27), `email`, `iat`, `exp`. No `username` claim.
+Lifetime: `exp` minus `iat` is 86,400 seconds (1 day) for both the signup token and the signin token. The signup token expires 2026-12-09 11:29:39 UTC and the signin token 2026-12-09 11:56:15 UTC.
+Status: confirmed (the decoded claims; the signature was not checked)
 
-`<paste P01 ... P17b>`
+### P10 Profile, valid token
+Date/time (UTC): 2026-12-08, time not captured (run after P05)
+Method: Postman
+Request: `GET /auth/profile`, header `Authorization: Bearer <TOKEN>`, no body
+Response status: **NOT CAPTURED. Re-run required (see "Open items").**
+Body:
+```json
+{
+  "message": "Profile retrieved successfully",
+  "user": {
+    "userId": 27,
+    "username": "Probe 1796729372654-471796",
+    "email": "probe-1796729372654-471796@example.com",
+    "created_at": "2026-12-08T11:29:39.000Z"
+  }
+}
+```
+Observation: profile returns `user.userId`, `username`, `email` and `created_at`. `userId` (27) and `created_at` match the signin response in P05.
+Status: body confirmed; status unverified until re-run
+
+**Which value identifies the account (service side):** `userId`, a number.
+
+| Source | Key and value |
+|---|---|
+| Signup (P02-username) | `user.userId` = 27 |
+| Signin (P05) | `user.userId` = 27 |
+| Profile (P10) | `user.userId` = 27 |
+| Token claims (P05b) | `id` = 27 |
 
 ---
 
-## Part 3: Contract triage for `auth.md`
+## Device reproductions
 
-Apply these marks to the former `auth.md`. Keep the old text and strike it; do not delete. Format: `~~old claim~~ SUPERSEDED (2026-12-08) by [entry ID]`. Fill the last column from the probe results.
+### D01 Signup with a fresh email fails
+Date/time (UTC): 2026-12-08 12:31:14 and 12:54:03 (response `Date` headers of two attempts; both responses carry the same ETag)
+Method: device (physical phone, Expo dev client via Metro), React Native DevTools, Expo Network tab. Payload tab for the request; Headers tab for status, `Date` and ETag.
+Request: `POST https://site--new-budgetapp-backend--vl2lrdxwsxyp.code.run/auth/signup`
+Body (Payload tab): `{"email":"<EMAIL>","name":"<NAME>","password":"<PASSWORD>"}`. The app sends the name as `name`; there is no `username` key.
+Response: `400 Bad Request` (Headers tab, General section, attempt at 12:54:03)
+Body: not displayed by DevTools (`Content-Encoding: br`). Identified by the response ETag `W/"35-I39MFKzffjs/G31RuJDsxJwHRqk"`: Express builds it from the byte length (0x35 = 53) and a SHA-1 prefix of the body, and the value computed for `{"message":"Username is required","field":"username"}` (the P01 body) is the same. The app also displayed that message (below).
+Email never used before: yes (reported by the tester)
+What the screen showed: the "Create account" form stayed on screen with the red text "Username is required". The form has a field labelled "Full Name" and no field labelled "Username".
+Observation: the app sends the name as `name`; the service rejects it as missing `username`; the app shows a message about a field the user cannot see.
+Status: confirmed for the request, the status and the on-screen message; the response body is identified by ETag, not read on the device.
 
-| Old contract claim | Tested by | Mark after the run |
-|---|---|---|
-| Signup body is `email`, `name`, `password`; success is `201` with `user.UserID`, `user.FullName`, `user.Email`, `token` | P01, P02-* | `____` |
-| Duplicate email: `400`, `{"message":"User already exists"}` | P04 | `____` |
-| Duplicate name causes `500` on signup | P17a/b | `____` |
-| Missing / empty / invalid email, missing password on signup: `500` (old probes reused `"Probe User"`, already marked needs re-probe) | P13-P16 | `____` |
-| Missing name on signup: `500` | P03 | `____` |
-| Login success: `200` with `user` (`UserID`, `FullName`, `Email`, `created_at`) and `token` | P05 | `____` |
-| Login wrong password: `401`, `Invalid credentials` | P06 | `____` |
-| Login unknown email: not probed | P07 | `____` |
-| Login missing password / email: `500` | P08, P09 | `____` |
-| Profile valid token: `200`, user with `created_at` | P10 | `____` |
-| Profile no token `401`; malformed token `403` | P11, P12 | `____` |
-| Token returned top-level as `token`; sent as `Authorization: Bearer <jwt>` | P05, P10 | `____` |
-| Token expiry 7 days | P05b | `____` |
-| Password length: not established | not probed | **UNVERIFIED** |
-| Logout (`200`, `401`, `403`, revocation) | not probed | **UNVERIFIED** |
-| `forgot-password`, `reset-password` | not probed | **UNVERIFIED** |
-| Expired token behaviour; deleted-user profile; JWT claims other than `iat`/`exp` | not probed | **UNVERIFIED** |
-| "Probe method: Postman" paragraph | replaced by this record | **SUPERSEDED** by Part 2 method |
-
-Then add this section at the top of `auth.md`:
-
-```
-## Observed behaviour as of 2026-12-08
-- Signup accepts: ____ (name carried by field `____`)
-- Signup returns: ____
-- Signin returns: ____
-- Profile returns: ____ (account id `____`, creation time `____`)
-- Account identifier: `____` (same value across signup, signin, profile: yes/no)
-- Source entries: P__ ... P__ in auth-baseline.md
-```
+### D02 Signin as a returning user, entries section missing
+Date/time (UTC): 2026-12-08 12:46:59 and 19:11:06 (response `Date` headers of two signins)
+Method: device (physical phone, Expo dev client via Metro), React Native DevTools: Expo Network tab (request, status, headers) and Components tab (stored session); source files read with `grep`/`sed`, not changed.
+Request: `POST https://site--new-budgetapp-backend--vl2lrdxwsxyp.code.run/auth/login`
+Body (Payload tab): `{"email":"reactnative@test.com","password":"<PASSWORD>"}`
+Response: `200 OK`. Body not displayed by DevTools (`Content-Encoding: br`).
+Entries screen request: none. The Network list after signin held one request (`login`) in both sessions. Entries are read from local SQLite (`src/entries/db.ts`: database `budget.db`, table `entries`, column `user_id`), not over HTTP.
+What the screen showed: "Welcome back" with no name and no email line under it, a Log Out button, and no entries section (phone screenshot, 14:27 local time, a separate session).
+**Identity value the app held** (Components tab, `SessionProvider` state of the 19:11:06 session, `expiresAt` 1796843466000 = 2026-12-09 19:11:06 UTC): `user.userId` = 24 (number), `user.username` = "Phone Test", `user.email` = "reactnative@test.com", `user.created_at` = "2026-11-12T08:46:42.000Z". No `id`, `ID`, `Id`, `UserID`, `FullName` or `Email` key is present.
+What the app reads (source, read-only):
+- `src/app/(app)/dashboard.tsx:16-17`: the account id is `user?.id ?? user?.ID ?? user?.Id ?? user?.UserID`, converted with `String(...)` or `null` if none exists.
+- `src/app/(app)/dashboard.tsx:51`: `{userId ? <EntriesDashboard userId={userId} /> : null}`.
+- `src/app/(app)/dashboard.tsx`, header: the greeting shows `user?.FullName` and `user?.Email`.
+- `src/app/(auth)/login.tsx`: `signIn(token, payload?.user ?? null)`; `src/session/SessionProvider.tsx:249` saves `{token, user, expiresAt}` to SecureStore.
+Observation: the app stores the service's current user object but reads the old key names. The id lookup finds none of its four keys, so `userId` is `null` and the entries section is not rendered; the greeting reads two absent keys and shows nothing.
+Status: confirmed
 
 ---
 
-## Part 4: Summary (write last)
+## Open items (must be closed before this record is final)
 
-- How the app fails today: `____`
-- What the service accepts and returns: `____`
-- The mismatch between the two: `____`
+1. **P04 status and time.** Re-send the duplicate signup in Postman (the account `probe-1796729372654-471796@example.com` still exists), with a new never-used `username`. Record the status line and time from the Postman Console, then replace the "NOT CAPTURED" line in P04.
+2. **P10 status and time.** Sign in again (P05), then send `GET /auth/profile` with the new token. Record the status and time from the Console, then replace the "NOT CAPTURED" line in P10.
 
-## Final check
+## Summary
 
-- [ ] D01 names the request sent and the response received
-- [ ] D02 states the identity value the app held
-- [ ] Successful signup, duplicate signup, profile response each have date, method, request, status
-- [ ] Name field, signin output, profile output and account identifier established
-- [ ] Every negative probe used a fresh email and a never-used name
-- [ ] Secrets grep is clean
-- [ ] Stale contract entries marked SUPERSEDED; unprobed entries marked UNVERIFIED
-- [ ] No code changed
+- **How the app fails today:** signup sends `name` and receives `400 "Username is required"` (D01). After signin the app stores `userId`, `username`, `email` and `created_at` but reads `id`/`ID`/`Id`/`UserID` and `FullName`/`Email`, so it finds no account id, shows no name, and does not render the entries section (D02).
+- **What the service accepts and returns:** signup takes `username` (P01, P02-username, P03); signup, signin and profile return the account id as `userId` (P02-username, P05, P10); signin and profile return `created_at` (P05, P10); tokens last 1 day (P05b).
+- **The mismatch:** the app still uses the pre-change key names. No code was changed.
