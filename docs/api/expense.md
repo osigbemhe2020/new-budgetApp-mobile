@@ -14,11 +14,25 @@
 - The `Authorization` request-header line sent was **not captured** for any probe. That a credential is required is established (E2 `401`, E3 `201`); the header name and scheme that carry it are not.
 - Status pills and `Date` headers were supplied by the tester for all 16 requests.
 
-## Open evidence gaps (to be closed by captured requests)
+## Open evidence gaps (built from the entries below, one row per request)
 
-1. Request bodies for E3, E7a, E7b, E8, E9, and the resolved `{{release_date}}` in E12 and E13.
-2. The `Authorization` header line sent on E3 (and on E9), and the absence of one on E2.
-3. Which date field, if any, the service stores, and how it treats a past date. These need a request with literal dates in the body, captured as sent.
+Every request needs its request line, its headers (above all `Authorization`) and its body as sent, taken from the Postman Console. Nothing below has the `Authorization` line captured; the second column lists what else is missing.
+
+| Entry | Also missing |
+|---|---|
+| S0 login | request body as sent |
+| S1 add income | request body as sent |
+| E1, E4, E6, E14 (GET) | nothing beyond the `Authorization` line (no body) |
+| E2a | header actually sent, and which token it carried (the response says the token had expired) |
+| E2 | confirmation that no `Authorization` header was sent, and the body as sent |
+| E3 | request body as sent |
+| **E5 (the repeat)** | request body as sent. The repeat answer needs the E3 body and the E5 body side by side and identical; neither is captured |
+| E7a, E7b | request body as sent |
+| E8 | request body as sent, including the `release_date` value |
+| E9 | header and body as sent |
+| E12, E13 | resolved value of `{{release_date}}` in the body as sent |
+
+Which date field, if any, the service stores, and how it treats a past date, also need a request with literal dates in the body, captured as sent.
 
 ## Results at a glance
 
@@ -174,7 +188,8 @@ Observed: every row has the keys above and nothing else. Neither `date` (id 16) 
 - Observed: `amount` is a number in the create response and a string (`"5000.00"`) in the list.
 
 **3. Repeating the same submission.**
-- Observed: the repeat returns `201` and creates a second record with a new `id` (E5, E6). There is no duplicate refusal.
+- Observed: re-sending the same saved request returned `201` and created a second record with a new `id` (E5, E6). There is no duplicate refusal.
+- Not established: that the two submissions were identical. The E3 and E5 request bodies were not captured, so the repeat answer is provisional until both are shown side by side.
 
 **4. Refusals.**
 - Observed: `401` no token (E2); `401` token expired (E2a); `403` invalid token (E9); `400` amount 0 (E7a); `400` missing name (E7b). Each has its body and the user-facing line above.
