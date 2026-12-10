@@ -10,9 +10,15 @@
 
 **Capture notes (what this record does and does not show)**
 - Response bodies for every probe were pasted by the tester and are reproduced below. E12 and E13 bodies are taken from screenshots and are cut off after `balance`.
-- Request bodies for S1 and E3 to E9 are the ones planned for the probes; the exact text sent was not re-copied from the Postman Console. E12 and E13 bodies are from screenshots (below).
-- The `Authorization` request-header line sent was **not captured** for any probe, so this record does not establish the header name or scheme.
+- **Request bodies for S1 and E3 to E9 were not captured.** Those entries state what the response was. They do not establish which fields or values the request carried: the server does not echo the request, so `201` shows only that some payload was accepted. E12 and E13 show a body in a screenshot, but with the variable `{{release_date}}` unresolved.
+- The `Authorization` request-header line sent was **not captured** for any probe. That a credential is required is established (E2 `401`, E3 `201`); the header name and scheme that carry it are not.
 - Status pills and `Date` headers were supplied by the tester for all 16 requests.
+
+## Open evidence gaps (to be closed by captured requests)
+
+1. Request bodies for E3, E7a, E7b, E8, E9, and the resolved `{{release_date}}` in E12 and E13.
+2. The `Authorization` header line sent on E3 (and on E9), and the absence of one on E2.
+3. Which date field, if any, the service stores, and how it treats a past date. These need a request with literal dates in the body, captured as sent.
 
 ## Results at a glance
 
@@ -78,10 +84,10 @@ A user could be told: you are not signed in; sign in and try again.
 
 ### E3 Create an expense
 Date/time (UTC): 2026-12-09 11:27:21
-Request: `POST {{baseUrl}}/expenses`, authenticated, body per the probe plan: `{"expense_name":"Probe rent","amount":5000,"category":"Housing","release_date":"{{release_date}}"}` (exact text sent not re-copied)
+Request: `POST {{baseUrl}}/expenses`, authenticated. Request body and `Authorization` line: **not captured**. (The probe plan was `{"expense_name":"Probe rent","amount":5000,"category":"Housing","release_date":"{{release_date}}"}`; that is a plan, not evidence of what was sent.)
 Response: `201`
 Body: `{"message":"Expense created successfully","expense":{"id":13,"userId":26,"monthId":27,"expense_name":"Probe rent","amount":5000,"category":"Housing"},"month_summary":{"total_income":100000,"total_expense":5000,"balance":75000,"debt_cost":0}}`
-Observed: the service accepts the expense and returns it with `id` 13. The create response contains no date field and no `release_date`, `is_released` or `release_info`. `amount` is a number here.
+Observed: the service returned `201` and an expense with `id` 13, `expense_name` "Probe rent", `amount` 5000, `category` "Housing". Which fields the request carried is not established. The create response contains no date field and no `release_date`, `is_released` or `release_info`. `amount` is a number here.
 
 ### E4 Read it back
 Date/time (UTC): 2026-12-09 11:28:56
@@ -92,10 +98,10 @@ Observed: the expense comes back with the same `expense_name`, `category` and `a
 
 ### E5 Repeat the same submission
 Date/time (UTC): 2026-12-09 11:29:40
-Request: `POST {{baseUrl}}/expenses`, same body as E3, unchanged
+Request: `POST {{baseUrl}}/expenses`, the same saved Postman request as E3 sent again; body not captured
 Response: `201`
 Body: `{"message":"Expense created successfully","expense":{"id":14,"userId":26,"monthId":27,"expense_name":"Probe rent","amount":5000,"category":"Housing"},"month_summary":{"total_income":100000,"total_expense":10000,"balance":70000,"debt_cost":0}}`
-Observed: the repeat is accepted and creates a second record (`id` 14). There is no duplicate refusal.
+Observed: re-sending the same saved request returned `201` and a second record (`id` 14) with the same name, amount and category. There is no duplicate refusal. That the two request bodies were identical is not captured.
 
 ### E6 Read after the repeat
 Date/time (UTC): 2026-12-09 11:30:28
@@ -106,28 +112,28 @@ Observed: both entries are listed. The newer one (`id` 14) comes first. `id` and
 
 ### E7a Refusal: amount 0
 Date/time (UTC): 2026-12-09 11:31:31
-Request: `POST {{baseUrl}}/expenses`, authenticated, body per plan: `{"expense_name":"Probe zero","amount":0,"category":"Housing","release_date":"{{release_date}}"}`
+Request: `POST {{baseUrl}}/expenses`, authenticated. Body **not captured** (planned: `{"expense_name":"Probe zero","amount":0,"category":"Housing","release_date":"{{release_date}}"}`)
 Response: `400`
 Body: `{"message":"Amount must be greater than 0"}`
 A user could be told: the amount must be greater than zero.
 
 ### E7b Refusal: no expense_name
 Date/time (UTC): 2026-12-09 11:32:26
-Request: `POST {{baseUrl}}/expenses`, authenticated, body per plan: `{"amount":5000,"category":"Housing","release_date":"{{release_date}}"}`
+Request: `POST {{baseUrl}}/expenses`, authenticated. Body **not captured** (planned: `{"amount":5000,"category":"Housing","release_date":"{{release_date}}"}`)
 Response: `400`
 Body: `{"message":"expense_name and amount are required"}`
 A user could be told: a name and an amount are required.
 
 ### E8 Past release_date
 Date/time (UTC): 2026-12-09 11:33:56
-Request: `POST {{baseUrl}}/expenses`, authenticated, body per plan: `{"expense_name":"Probe past","amount":5000,"category":"Housing","release_date":"{{past_date}}"}` (`past_date` 8 days before the probe date)
+Request: `POST {{baseUrl}}/expenses`, authenticated. Body **not captured** (planned: `{"expense_name":"Probe past","amount":5000,"category":"Housing","release_date":"{{past_date}}"}`, `past_date` 8 days before the probe date)
 Response: `201`
 Body: `{"message":"Expense created successfully","expense":{"id":15,"userId":26,"monthId":27,"expense_name":"Probe past","amount":5000,"category":"Housing"},"month_summary":{"total_income":100000,"total_expense":15000,"balance":65000,"debt_cost":0}}`
-Observed: a request with a past `release_date` is accepted and creates `id` 15. No date is returned. Differs from the reference contract.
+Observed: the service returned `201` and created `id` 15. No date is returned. Whether the request carried a past `release_date` is **not established**, because the body was not captured, so this entry does not show how a past date is handled.
 
 ### E9 Refusal: malformed token
 Date/time (UTC): 2026-12-09 11:35:37
-Request: `POST {{baseUrl}}/expenses`, token value `not-a-jwt` per plan, valid body
+Request: `POST {{baseUrl}}/expenses`. Header line and body **not captured** (planned: `Authorization: Bearer not-a-jwt`, valid body)
 Response: `403`
 Body: `{"message":"Access denied. Invalid token."}`
 A user could be told: your session is not valid; sign in again. Note the status is `403` here, not `401`.
@@ -137,14 +143,14 @@ Date/time (UTC): 2026-12-09 11:50:20
 Request: `POST {{baseUrl}}/expenses`, authenticated, body `{"expense_name":"Probe rent","amount":5000,"category":"Housing","date":"{{release_date}}"}` (from screenshot). The tester states the variable resolved to today's date; the resolved value was not captured.
 Response: `201 Created`
 Body: `{"message":"Expense created successfully","expense":{"id":16,"userId":26,"monthId":27,"expense_name":"Probe rent","amount":5000,"category":"Housing"},"month_summary":{"total_income":100000,"total_expense":20000,"balance":60000,...}}` (cut off in the screenshot)
-Observed: a request with a `date` field is accepted (`id` 16) and no date comes back in the response. The row in E14 also has no date field.
+Observed: the screenshot's body has `date` set to the unresolved variable `{{release_date}}`. The service returned `201` (`id` 16) and no date. The resolved value sent was not captured, so whether a usable date was sent is not established. The row in E14 has no date field.
 
 ### E13 Extra field `entry_date`
 Date/time (UTC): 2026-12-09 11:51:30
 Request: `POST {{baseUrl}}/expenses`, authenticated, body `{"expense_name":"Probe rent","amount":5000,"category":"Housing","entry_date":"{{release_date}}"}` (from screenshot; same variable note as E12)
 Response: `201 Created`
 Body: `{"message":"Expense created successfully","expense":{"id":17,"userId":26,"monthId":27,"expense_name":"Probe rent","amount":5000,"category":"Housing"},"month_summary":{"total_income":100000,"total_expense":25000,"balance":55000,...}}` (cut off in the screenshot)
-Observed: a request with an `entry_date` field is accepted (`id` 17) and no date comes back. The row in E14 also has no date field.
+Observed: the screenshot's body has `entry_date` set to the unresolved variable `{{release_date}}`. The service returned `201` (`id` 17) and no date. The resolved value sent was not captured, so whether a usable date was sent is not established. The row in E14 has no date field.
 
 ### E14 Read after all creates
 Date/time (UTC): 2026-12-09 11:59:27
@@ -159,8 +165,9 @@ Observed: every row has the keys above and nothing else. Neither `date` (id 16) 
 
 **1. Create, and whether authentication is required.**
 - Observed: an authenticated `POST /expenses` with `expense_name`, `amount` and `category` returns `201` and the expense with an `id` (E3). The same request with no Authorization header returns `401` `Access denied. No token provided.` (E2).
-- Observed: the service accepted requests carrying `release_date` (E3, E8), `date` (E12) and `entry_date` (E13). None of them is returned or listed.
-- Not established: which date field, if any, is stored; the `Authorization` header line sent.
+- Observed: create requests (E3, E8, E12, E13) returned `201`, and no date is returned or listed for any of them.
+- Not established: whether any of those requests carried a usable date. E3 and E8 bodies were not captured, and E12/E13 show an unresolved variable in the screenshot. A date was therefore not shown to be accepted or ignored.
+- Not established: which date field, if any, is stored; the `Authorization` header name and scheme (E2 and E3 show a credential is required, not how it is sent).
 
 **2. Reading back, identification, ordering.**
 - Observed: the collection returns the expense with the same `expense_name`, `category` and `amount` (E4, E14). An expense is identified by integer `id` (with `userId` and `monthId`). The list is newest first. `id` and `created_at` agree on the order, so the sort key is not separated.
@@ -182,7 +189,7 @@ Observed: every row has the keys above and nothing else. Neither `date` (id 16) 
 These results differ from `income-expenses-contract.md` v0.1:
 - The create response has no `release_date` or `is_released` (reference: `CreatedExpense` includes both) and no `release_info`.
 - `GET /expenses` returns `expenses` as a flat array (reference: an object with `unreleased` and `released` arrays). List rows have no `release_date` or `is_released`.
-- A past `release_date` was accepted with `201` (reference: `400` "release_date must be at least tomorrow").
+- Not comparable: past `release_date` handling. E8 returned `201`, but its request body was not captured, so it does not show how a past date is treated.
 
 These matched the reference: `400` `Amount must be greater than 0`; `400` `expense_name and amount are required`; no duplicate protection on a repeated create; `amount` a string in list rows and a number in the create echo; `current_cycle` money values returned as strings; newest-first list; `month_summary` on create with `debt_cost`.
 
