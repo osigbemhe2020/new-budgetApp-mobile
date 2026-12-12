@@ -37,3 +37,9 @@ make a later sync a rewrite instead of a mapping.
 
 ## Revisit when
 Server-side entry storage is verified and a sync ticket is planned.
+
+## Follow-up contract
+
+Device-only storage remains the cache and offline-read rule. Server acknowledgement,
+queued writes, refusal states, unknown outcomes, and retries are specified in
+[0002: Expense writes, cached data, and the pending queue](./0002-expense-write-contract.md).
