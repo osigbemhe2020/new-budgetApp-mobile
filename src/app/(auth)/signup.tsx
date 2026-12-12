@@ -163,78 +163,75 @@ export default function SignUpScreen() {
 
   return (
     <AuthScreen>
-      <AuthCard tone="tinted">
-        <AuthHeader
-          title="Create account"
-          subtitle="Start building your financial identity"
-          logoTone="dark"
+      <AuthHeader
+        title="Create account"
+        subtitle="Start building your financial identity"
+        logoTone="dark"
+      />
+
+      <AuthCard tone="tinted" style={styles.card}>
+        <FormField
+          label="Username"
+          icon="person-outline"
+          placeholder="johndoe"
+          value={username}
+          onChangeText={(text) => updateField('username', text)}
+          error={fieldErrors.username}
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!isSubmitting}
         />
 
-        <View style={styles.form}>
-          <FormField
-            label="Username"
-            icon="person-outline"
-            placeholder="johndoe"
-            value={username}
-            onChangeText={(text) => updateField('username', text)}
-            error={fieldErrors.username}
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!isSubmitting}
-          />
+        <FormField
+          label="Email address"
+          icon="mail-outline"
+          placeholder="you@example.com"
+          value={email}
+          onChangeText={(text) => updateField('email', text)}
+          error={fieldErrors.email}
+          keyboardType="email-address"
+          autoCorrect={false}
+          editable={!isSubmitting}
+        />
 
+        <View>
           <FormField
-            label="Email address"
-            icon="mail-outline"
-            placeholder="you@example.com"
-            value={email}
-            onChangeText={(text) => updateField('email', text)}
-            error={fieldErrors.email}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!isSubmitting}
-          />
-
-          <View>
-            <FormField
-              label="Password"
-              icon="lock-closed-outline"
-              placeholder="Create a password"
-              value={password}
-              onChangeText={(text) => updateField('password', text)}
-              error={fieldErrors.password}
-              isPassword
-              autoCorrect={false}
-              editable={!isSubmitting}
-            />
-            <PasswordStrength password={password} />
-          </View>
-
-          <FormField
-            label="Confirm password"
+            label="Password"
             icon="lock-closed-outline"
-            placeholder="Re-enter your password"
-            value={confirmPassword}
-            onChangeText={(text) => updateField('confirmPassword', text)}
-            error={fieldErrors.confirmPassword}
+            placeholder="••••••••"
+            value={password}
+            onChangeText={(text) => updateField('password', text)}
+            error={fieldErrors.password}
             isPassword
             autoCorrect={false}
             editable={!isSubmitting}
           />
-
-          <FormError message={formError} />
-
-          <PrimaryButton
-            label="Create Account"
-            loadingLabel="Creating Account..."
-            loading={isSubmitting}
-            onPress={handleSubmit}
-          />
+          <PasswordStrength password={password} />
         </View>
 
+        <FormField
+          label="Confirm Password"
+          icon="lock-closed-outline"
+          placeholder="••••••••"
+          value={confirmPassword}
+          onChangeText={(text) => updateField('confirmPassword', text)}
+          error={fieldErrors.confirmPassword}
+          isPassword
+          autoCorrect={false}
+          editable={!isSubmitting}
+        />
+
+        <FormError message={formError} />
+
+        <PrimaryButton
+          label="Create Account"
+          loadingLabel="Creating Account..."
+          loading={isSubmitting}
+          onPress={handleSubmit}
+        />
+
         <AuthFooterLink
-          prefix="Already have an account?"
+          prefix="Already have account?"
           linkLabel="Sign in"
           onPress={() => router.push('/(auth)/login' as any)}
         />
@@ -244,5 +241,5 @@ export default function SignUpScreen() {
 }
 
 const styles = StyleSheet.create({
-  form: { gap: 16 },
+  card: { paddingVertical: 32, paddingHorizontal: 16 },
 });
