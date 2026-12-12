@@ -1,39 +1,39 @@
 # 0001: Where entries are stored
 
 Date: 2026-11-03
-Status: Accepted
+Status: Superseded by 0002
 
-## Decision
-A signed-in user's entries live only on their device, in a local SQLite
-database (expo-sqlite). Entries do not follow the user to a new device; this
-sprint chooses device-only storage. Every entry row records its owner, so
-signing out and back in shows the same entries and a second account on the
-same phone never sees them.
+## Historical decision
 
-## Why
-Only sign-in is verified against the server. Whether the server can store
-entries is unverified, and nothing in this sprint assumes it can. SQLite also
-fits the data: entries are rows with typed columns, which keeps a later sync a
-simple mapping, and "newest first" and totals by direction are plain queries.
+This decision originally specified that a signed-in user's entries live only in
+the device SQLite cache. It established offline reads, account ownership, and
+atomic local writes.
 
-## Trade-offs
-- Benefit: recording and viewing always work offline, and each write is atomic,
-  so a save either fully happens or visibly fails.
-- Cost: data is tied to this install. A new device, uninstall, or cleared app
-  data loses the entries, and there is no cross-device access.
+That historical statement is no longer the complete authority for an expense
+that is presented as saved.
 
-## Sprint non-negotiables
-SQLite meets all three. It persists to disk, so entries survive a restart. It
-runs entirely on the device, so it works without a connection. Writes happen
-inside a transaction, so an entry is never silently lost. Implementation
-tickets must show the user an error when a write fails.
+## Current rule
 
-## Dependency status
-expo-sqlite is not yet installed in this project. It will be added in MIMO-002,
-alongside the table and the save path. AsyncStorage is already installed but was
-rejected: it has no transactions and rewrites the whole list on every save, so
-it is weaker on the "never silently lost" requirement, and its untyped strings
-make a later sync a rewrite instead of a mapping.
+SQLite remains the cache for reading and offline use. It does not determine
+whether a write is server-saved. The server is authoritative for anything
+presented as saved, and server-returned expense ids must be retained in the
+cache when confirmed.
 
-## Revisit when
-Server-side entry storage is verified and a sync ticket is planned.
+The complete write, queue, refusal, unknown-outcome, retry, duplicate, and
+offline behavior is specified in
+[0002: Expense writes, cached data, and the pending queue](./0002-expense-write-contract.md).
+
+## Cache meaning
+
+- Entries may survive relaunch and offline reading through SQLite.
+- Every cache row remains owned by the local account id.
+- A legacy phone-only entry has no server id and is not presented as server-saved.
+- Clearing app data may remove the local cache, but it must not remove or
+  rewrite server-confirmed expense truth.
+
+## Retired assumptions
+
+- The device is the source of truth for an entry presented as saved.
+- SQLite persistence alone proves server acceptance.
+- A local edit or delete is server-accepted.
+- A new device can reconstruct entries from cleared local data.

@@ -32,7 +32,9 @@ Every request needs its request line, its headers (above all `Authorization`) an
 | E9 | header and body as sent |
 | E12, E13 | resolved value of `{{release_date}}` in the body as sent |
 
-Which date field, if any, the service stores, and how it treats a past date, also need a request with literal dates in the body, captured as sent.
+Open date questions remain: the stored date field is not established, and past
+`release_date` handling is not established; both require requests with literal
+dates in the body, captured exactly as sent.
 
 ## Results at a glance
 
