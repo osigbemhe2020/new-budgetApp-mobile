@@ -10,12 +10,12 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import * as SplashScreen from 'expo-splash-screen';
 import { jwtDecode } from 'jwt-decode';
+import {
+  normalizeSessionUser,
+  type SessionUser,
+} from './identity';
 
-export type SessionUser = {
-  UserID: number | string;
-  FullName: string;
-  Email: string;
-};
+export type { SessionUser } from './identity';
 
 export type SessionData = {
   token: string;
@@ -100,7 +100,7 @@ async function readStoredSession(): Promise<SessionData | null> {
 
     return {
       token: parsed.token,
-      user: parsed.user ?? null,
+      user: normalizeSessionUser(parsed.user, parsed.token),
       expiresAt: parsed.expiresAt,
     };
   } catch {
@@ -145,7 +145,7 @@ async function checkSessionWithServer(token: string): Promise<ProfileCheckResult
     }
 
     const body = await response.json();
-    return { outcome: 'valid', user: body?.user ?? null };
+    return { outcome: 'valid', user: normalizeSessionUser(body?.user, token) };
   } catch {
     // Covers both a real network failure and an aborted (timed-out) request —
     // AbortController rejects the fetch promise with an AbortError, which
@@ -242,7 +242,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     const nextSession: SessionData = {
       token,
-      user: user ?? null,
+      user: normalizeSessionUser(user, token),
       expiresAt,
     };
 
