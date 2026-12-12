@@ -4,12 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSession } from '@/session/SessionProvider';
 import { EntriesDashboard } from '@/entries/EntryDashboard';
 import { colors } from '@/theme/tokens';
+import { getAccountUserId } from '@/session/identity';
 
 export default function DashboardScreen() {
   const { session, signOut } = useSession();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const user = session?.user;
-  const userId = user ? String(user.userId) : null;
+  const userId = getAccountUserId(user);
 
   const handleLogout = async () => {
     if (isLoggingOut) return;

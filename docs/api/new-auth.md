@@ -17,6 +17,7 @@ Labels used below:
 - **Signin** returns `message`, `user` (`userId`, `username`, `email`, `created_at`) and a top-level `token` (P05).
 - **Profile** returns `message` and `user` (`userId`, `username`, `email`, `created_at`) (P10).
 - **Account identifier:** `userId`, a number. It was the same value in the signup, signin and profile responses of one account (27 in P02-username, P05, P10). The token carries it as claim `id`, with `email`, `iat` and `exp` (P05b).
+- **Client identity decision:** every screen uses `SessionUser.userId`, normalized once in `src/session/identity.ts`. The app prefers a positive integer `userId` (then legacy `UserID`, `id`, `ID`, or `Id` shapes), and falls back to the token's `id` claim. If neither is available, it returns no account id and never renders the ledger with a synthetic key such as `"undefined"`.
 - **Creation time:** `created_at`, ISO 8601 UTC, returned by signin and profile, not by signup.
 - **Token lifetime:** 1 day (`exp` minus `iat` is 86,400 seconds) for both the signup and the signin token (P05b).
 - **Client mismatch** (details in `auth-baseline.md`, D01 and D02): the mobile app sends the name as `name` and so receives the `Username is required` error on signup. After signin it keeps the service's user object (`userId`, `username`, `email`, `created_at`) but reads `id`/`ID`/`Id`/`UserID` for the account id and `FullName`/`Email` for the greeting, so it finds no id and shows no name or entries.
