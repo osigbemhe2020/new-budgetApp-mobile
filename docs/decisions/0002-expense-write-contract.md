@@ -76,15 +76,30 @@ same currency unit. Raw string and number equality must never be used.
 
 ## 3. Outcome states and exact messages
 
-The queue states are pending unsent, refused, unknown, auth required, and saved.
+The queue states are pending unsent, baseline unavailable, refused, unknown,
+auth required, and saved.
 
 ### Pending unsent
 
 Exact message: `Expense waiting to send.`
 
 A pending write is sent when the app is in the foreground, network is available,
-and a valid account session exists. App start and network recovery may trigger a
-single send attempt. Signing out or losing network pauses the queue.
+and a valid account session exists. Before the first send, the app attempts a
+baseline read. App start and network recovery may trigger a single send attempt.
+Signing out or losing network pauses the queue.
+
+### Exact baseline-unavailable message
+
+`Waiting to save. The server could not be checked.`
+
+This state means no create request was sent. It is used only when a pre-send
+baseline read fails or returns an invalid collection response. It is not unknown:
+the app knows the POST did not leave the device. The row remains pending locally
+and no retry is started automatically. The app may retry the baseline read when
+connectivity and foreground state return.
+
+The baseline is stored durably only after a successful parsed read. An empty
+list is a valid zero-row baseline. A failed or invalid read is not zero rows.
 
 ### Exact refused message
 
@@ -122,10 +137,10 @@ from the device capture time or from `created_at`; the transaction commit and
 queue record occur before the create request is sent.
 
 If the baseline read fails or the process cannot parse a valid collection
-response, the app does not send. It remains unknown and shows
-`Save status unknown. The server outcome could not be confirmed.` A successful
-empty list is different from a failed read: only a parsed successful empty list
-is a baseline with zero rows.
+response, the app does not send. It remains baseline unavailable and shows
+`Waiting to save. The server could not be checked.` A successful empty list is
+different from a failed read: only a parsed successful empty list is a baseline
+with zero rows.
 
 After the app restarts or the process dies, the baseline remains because it is
 stored with the queue entry. It is never recreated from memory. A queued write
