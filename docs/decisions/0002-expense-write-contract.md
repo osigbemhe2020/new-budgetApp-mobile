@@ -25,7 +25,7 @@ The terms below are separate:
 - **Queued write**: a create, edit, or delete operation waiting for a server
   acknowledgement or a server refusal. A queue entry contains the stable local
   operation id, the operation type, the user id, the captured payload, the
-  attempt count, and the current outcome state.
+  attempt count, the durable baseline, and the current outcome state.
 - **Saved expense**: an expense that the app has a successful server response
   for, or a server read-back result that positively identifies it. It is only
   then presented as saved.
@@ -34,8 +34,9 @@ Capture and acknowledgement ordering:
 
 1. The app writes the cache row and queue entry in one SQLite transaction.
    It must never commit them independently.
-2. When network and authentication are available, the app sends the queued write
-   once per attempt.
+2. When network and authentication are available, the app durably records
+   `attempt_started` in the same queued-write record before invoking the POST.
+   The process has to write this marker before the HTTP call begins.
 3. Only a server success response (`201` for create) changes the expense to
    saved and stores the server id in the cache.
 4. A confirmed payload-refusal changes the expense and queue state to refused.
@@ -76,8 +77,8 @@ same currency unit. Raw string and number equality must never be used.
 
 ## 3. Outcome states and exact messages
 
-The queue states are pending unsent, baseline unavailable, refused, unknown,
-auth required, and saved.
+The queue states are pending unsent, attempt started, baseline unavailable,
+refused, unknown, auth required, and saved.
 
 ### Pending unsent
 
@@ -85,8 +86,10 @@ Exact message: `Expense waiting to send.`
 
 A pending write is sent when the app is in the foreground, network is available,
 and a valid account session exists. Before the first send, the app attempts a
-baseline read. App start and network recovery may trigger a single send attempt.
-Signing out or losing network pauses the queue.
+baseline read. App start and network recovery may trigger a send only for rows
+still in `pending unsent` or `baseline unavailable`; they must never send a row
+marked `attempt started` or `unknown`. Signing out or losing network pauses the
+queue.
 
 ### Exact baseline-unavailable message
 
@@ -110,12 +113,23 @@ with `Amount must be greater than 0` or
 `expense_name and amount are required`. It is not valid to classify every HTTP
 error as refused. A raw server message is never the entire UI message.
 
+### Exact attempt-started message
+
+`Save status unknown. The server outcome could not be confirmed.`
+
+An `attempt started` marker means the POST may have reached the server. It is
+immediately reconciled to unknown if the process survives an absent, lost, or
+interrupted outcome. On app restart, an `attempt started` row is not posted
+again automatically: the app reads `/expenses` using the durable baseline and
+matches only rows added since that baseline.
+
 ### Exact unknown-outcome message
 
 `Save status unknown. The server outcome could not be confirmed.`
 
 Timeout, connection loss, `502`, `504`, proxy failure, and interrupted responses
-are unknown. No automatic retry follows unknown; the user chooses `Retry save`.
+are unknown. No automatic retry or resend follows unknown; the user chooses
+`Retry reconciliation`.
 
 ### Auth required message
 
@@ -129,12 +143,18 @@ database committed it. It pauses the queue until sign-in or session revalidation
 The client owns retries. Restart or network recovery must not automatically
 resend an unknown create.
 
-Before every create send, the app performs an authenticated `GET /expenses`.
+Before every first create send, the app performs an authenticated `GET /expenses`.
 The baseline is the successful collection response: its server expense ids and
 rows. The baseline must be stored durably with the queue entry in the same
 SQLite transaction that stores or updates the queued write. It is not computed
 from the device capture time or from `created_at`; the transaction commit and
 queue record occur before the create request is sent.
+
+The durable queue record also contains an `attempt_started_at` or equivalent
+attempt marker and the attempt count. The marker is committed before the HTTP
+call. It must remain durable until read-back reconciliation records a server id
+or marks the row as an unverified duplicate. This marker is the crash boundary
+that separates never-sent writes from possibly committed writes.
 
 If the baseline read fails or the process cannot parse a valid collection
 response, the app does not send. It remains baseline unavailable and shows
@@ -144,10 +164,12 @@ with zero rows.
 
 After the app restarts or the process dies, the baseline remains because it is
 stored with the queue entry. It is never recreated from memory. A queued write
-with no valid baseline is never retried or resent until a new successful
-baseline read can be captured.
+marked `attempt started` or `unknown` is never posted again automatically. The
+app reconciles it with `/expenses` and the durable baseline. A queued write with
+no valid baseline is never retried or resent until a new successful baseline read
+can be captured.
 
-Before any retry or auth-required resend:
+Before every retry or auth-required reconciliation:
 
 1. Read `/expenses` through an authenticated request.
 2. Apply only the request-unit rule that was separately proved by a captured
@@ -156,8 +178,9 @@ Before any retry or auth-required resend:
 3. Consider only server rows whose ids are absent from the baseline snapshot.
 4. If exactly one new matching row exists, store its server id, mark saved, and
    remove the queue entry. Do not resend.
-5. If zero new matching rows exist, send the original payload once, with no
-   further automatic send.
+5. If zero new matching rows exist, do not resend. The create attempt remains
+   unknown or requires reconciliation again; only a later confirmed refusal or
+   a separate never-sent pending row may justify another send.
 6. If more than one new row matches or the match is ambiguous, do not guess or
    claim repair. Show
    `Possible duplicate found. The server has no verified remove action.`
@@ -173,10 +196,15 @@ A refused payload is never sent automatically. The user must edit it and choose
 `Try again`. No HTTP status, including `502`, `504`, `401`, or `403`, is treated
 as a confirmed expense payload refusal.
 
-The default retry affordance for an unknown create is `Retry save`. It must
-remain unavailable while an attempt is in progress. A refusal row is not
-retried automatically and is not sent again unless the user edits it and chooses
-`Try again`.
+POST is not assumed idempotent. The app must never resend from `attempt started`
+or `unknown`, even if a reconciliation read returns zero matches. Resending is
+limited to a row that is still `pending unsent`, or to a confirmed refused payload
+after the user edits it and chooses `Try again`.
+
+The default retry affordance for an unknown or interrupted create is
+`Retry reconciliation`. It must remain unavailable while reconciliation is in
+progress and must never send POST. A refusal row is not retried automatically
+and is not sent again unless the user edits it and chooses `Try again`.
 
 This rule makes duplicate submission detectable: matching server rows are
 reconciled before sending and presented to the user if a response remains
@@ -211,27 +239,33 @@ an expense named `Bus fare`, amount `500.00` naira (`50000` kobo), category
    transaction.
 2. The app shows `Expense waiting to send.` in the local list and does not show
    `Saved`.
-3. The app durably stores a successful baseline snapshot and sends
-   `POST /expenses` once using the captured create-unit rule. This worked example
+3. The app durably stores a successful baseline snapshot, then commits
+   `attempt_started` and sends `POST /expenses` once using the captured
+   create-unit rule. This worked example
    does not state whether `500.00` naira is represented by a major-unit or kobo
    JSON value; that value is filled only by the separate captured-request probe.
 4. The response is lost after the server commits the expense. The app does not
-   receive `201` and must classify the outcome as unknown.
+   receive `201` and the durable `attempt_started` marker is already present.
 5. The app updates the row and queue entry to unknown and shows:
    `Save status unknown. The server outcome could not be confirmed.`
-6. The user is told to choose `Retry save` only after connectivity is available.
-7. The user chooses `Retry save`. The app first reads `/expenses`. Because unit
+6. The user is told to choose `Retry reconciliation` only after connectivity is
+   available.
+7. The user chooses `Retry reconciliation`. The app first reads `/expenses`.
+   Because unit
    conversion is disabled until the request unit is observed, read-back matching
    uses only the exact, verified server/request representation established for
    the expense contract.
 8. If exactly one row added since the baseline snapshot matches `Bus fare`,
    50000 kobo, and `Transport`, the app stores its server id,
    marks the row saved, removes the queue entry, and shows no duplicate.
-9. If no match is found, the app sends the original create payload once.
-10. If the server accepts the retry and returns `201`, the app stores the returned
-    server id and marks it saved.
-11. If the server's response is lost again, the app leaves the row unknown and
-    does not send it again automatically.
+9. If no match is found, read-back reconciliation is inconclusive for a
+   non-idempotent POST. The app does not send the original payload; it leaves the
+   row unknown and asks the user to retry reconciliation. It never resends merely
+   because there were zero visible matches.
+10. If a later reconciliation finds exactly one new matching row, the app stores
+    its server id and marks it saved.
+11. If later reconciliation finds no match or remains ambiguous, the app keeps
+    the row unknown and performs no send.
 12. If the read-back finds two matching rows, the app shows:
     `Possible duplicate found. The server has no verified remove action.`
     It offers local review only.
