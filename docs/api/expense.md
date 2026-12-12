@@ -31,8 +31,7 @@ Every request needs its request line, its headers (above all `Authorization`) an
 | E8 | request body as sent, including the `release_date` value |
 | E9 | header and body as sent |
 | E12, E13 | resolved value of `{{release_date}}` in the body as sent |
-
-Which date field, if any, the service stores, and how it treats a past date, also need a request with literal dates in the body, captured as sent.
+it treats a past date, also need a request with literal dates in the body, captured as sent.
 
 ## Results at a glance
 

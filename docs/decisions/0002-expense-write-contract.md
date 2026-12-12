@@ -50,20 +50,29 @@ The user-facing cached list can show pending, refused, or unknown rows while
 offline, but cached balance is explicitly a local balance. The server collection
 is authoritative for anything labeled saved by the app.
 
-## 2. Money units
+## 2. Money units: deliberately unestablished
 
-The app stores entries and balances in whole kobo as integers. The expense API
-uses major currency units: create probes sent `5000`, while list probes returned
-`"5000.00"`.
+The app stores entries and balances in whole kobo as integers. The expense list
+probe returned amount strings such as `"5000.00"`, and the create echo showed
+`5000` as a JSON number. Those responses do not establish what the create request
+carried.
 
-Before create, the app converts kobo to a major-unit JSON number exactly. For
-example, `500000` kobo becomes JSON `5000`; `50000` kobo becomes JSON `500`.
-The app must not send kobo as the API amount.
+The E3 request body was not captured. The `5000` value in the plan is a plan,
+not evidence. It is therefore not established whether the create API expects
+major units, kobo, or another representation.
 
-For read-back matching, the app parses every server list amount into integer
-kobo. `"5000.00"` becomes `500000` kobo; `"500.00"` becomes `50000` kobo.
-The comparison must not use JavaScript floating-point equality or raw string
-and number equality.
+Until an authenticated create request is observed from the app or a clean
+Postman request with a captured payload proves the boundary:
+
+- Do not infer a kobo-to-major-unit conversion.
+- Do not enable a create write that sends an assumed amount.
+- Do not claim read-back amounts match the request by inventing a factor.
+- Keep local SQLite kobo values separate from any server payload field.
+
+When the create request unit is verified, add that exact boundary rule here.
+Server list amounts may still be converted to integer kobo only after the
+request-side representation is known and both values are proven to describe the
+same currency unit. Raw string and number equality must never be used.
 
 ## 3. Outcome states and exact messages
 
@@ -105,30 +114,49 @@ database committed it. It pauses the queue until sign-in or session revalidation
 The client owns retries. Restart or network recovery must not automatically
 resend an unknown create.
 
-Before every create send, the app stores a baseline snapshot of server expense
-ids and rows. The baseline is captured immediately before the send; it is not
-computed from the device capture time or from `created_at`.
+Before every create send, the app performs an authenticated `GET /expenses`.
+The baseline is the successful collection response: its server expense ids and
+rows. The baseline must be stored durably with the queue entry in the same
+SQLite transaction that stores or updates the queued write. It is not computed
+from the device capture time or from `created_at`; the transaction commit and
+queue record occur before the create request is sent.
+
+If the baseline read fails or the process cannot parse a valid collection
+response, the app does not send. It remains unknown and shows
+`Save status unknown. The server outcome could not be confirmed.` A successful
+empty list is different from a failed read: only a parsed successful empty list
+is a baseline with zero rows.
+
+After the app restarts or the process dies, the baseline remains because it is
+stored with the queue entry. It is never recreated from memory. A queued write
+with no valid baseline is never retried or resent until a new successful
+baseline read can be captured.
 
 Before any retry or auth-required resend:
 
 1. Read `/expenses` through an authenticated request.
-2. Normalize each server amount to integer kobo and compare exact name, category,
-   and amount kobo against the captured payload.
+2. Apply only the request-unit rule that was separately proved by a captured
+   create request. Normalize the server amount and captured payload to the same
+   verified representation, then compare exact name, category, and amount.
 3. Consider only server rows whose ids are absent from the baseline snapshot.
 4. If exactly one new matching row exists, store its server id, mark saved, and
    remove the queue entry. Do not resend.
 5. If zero new matching rows exist, send the original payload once, with no
    further automatic send.
-6. If more than one new row matches or the match is ambiguous, do not guess.
-   Show `Possible duplicate found. Choose whether to keep only the server copy or remove the duplicate.`
+6. If more than one new row matches or the match is ambiguous, do not guess or
+   claim repair. Show
+   `Possible duplicate found. The server has no verified remove action.`
+   The app offers only local review or dismissal. It does not promise that server
+   duplicate rows were removed.
 
 The stable local operation id is recorded for queueing only. The service does
-not accept or echo it, so it does not prove server deduplication. The baseline
-snapshot prevents an earlier legitimate expense with the same fields from being
-mistaken for the current capture.
+not accept or echo it, so it does not prove server deduplication. The durable
+baseline snapshot prevents an earlier legitimate expense with the same fields
+from being mistaken for the current capture, even after relaunch.
 
 A refused payload is never sent automatically. The user must edit it and choose
-`Try again`.
+`Try again`. No HTTP status, including `502`, `504`, `401`, or `403`, is treated
+as a confirmed expense payload refusal.
 
 The default retry affordance for an unknown create is `Retry save`. It must
 remain unavailable while an attempt is in progress. A refusal row is not
@@ -160,22 +188,27 @@ server-saved.
 
 ## 6. Worked example: captured expense, lost response
 
-A user captures an expense named `Bus fare`, amount `500.00` naira (`50000`
-kobo), category `Transport`, while connected.
+A unit contract has first been observed through a captured create request, and
+an expense named `Bus fare`, amount `500.00` naira (`50000` kobo), category
+`Transport` is therefore ready for the server write while connected.
 
 1. The app writes the pending cache row and queue entry in one SQLite
    transaction.
 2. The app shows `Expense waiting to send.` in the local list and does not show
    `Saved`.
-3. The app records baseline server ids and sends `POST /expenses` once with
-   JSON `{"expense_name":"Bus fare","amount":500,"category":"Transport"}`.
+3. The app durably stores a successful baseline snapshot and sends
+   `POST /expenses` once using the captured create-unit rule. This worked example
+   does not state whether `500.00` naira is represented by a major-unit or kobo
+   JSON value; that value is filled only by the separate captured-request probe.
 4. The response is lost after the server commits the expense. The app does not
    receive `201` and must classify the outcome as unknown.
 5. The app updates the row and queue entry to unknown and shows:
    `Save status unknown. The server outcome could not be confirmed.`
 6. The user is told to choose `Retry save` only after connectivity is available.
-7. The user chooses `Retry save`. The app first reads `/expenses` and normalizes
-   list amounts such as `"500.00"` into `50000` kobo.
+7. The user chooses `Retry save`. The app first reads `/expenses`. Because unit
+   conversion is disabled until the request unit is observed, read-back matching
+   uses only the exact, verified server/request representation established for
+   the expense contract.
 8. If exactly one row added since the baseline snapshot matches `Bus fare`,
    50000 kobo, and `Transport`, the app stores its server id,
    marks the row saved, removes the queue entry, and shows no duplicate.
@@ -185,8 +218,8 @@ kobo), category `Transport`, while connected.
 11. If the server's response is lost again, the app leaves the row unknown and
     does not send it again automatically.
 12. If the read-back finds two matching rows, the app shows:
-    `Possible duplicate found. Choose whether to keep only the server copy or
-    remove the duplicate.`
+    `Possible duplicate found. The server has no verified remove action.`
+    It offers local review only.
 
 In all cases, the local row remains readable, but a newly created expense is
 presented as saved only after the acknowledgement or unambiguous read-back rule
@@ -195,9 +228,12 @@ is satisfied.
 ## Evidence this contract relies on
 
 - The expense collection is authenticated and reads from the server.
-- Create echo amounts are JSON numbers, while list amounts are decimal strings.
+- Create echo and list amounts differ in observed JSON representation.
+- The create request body is not established by E3 and no unit conversion is
+  inferred from the echo or plan.
 - Create probes return `201` and a server expense id.
 - Repeating a create request returned `201` and a second record with a new id;
   the service provides no duplicate refusal.
-- No update or delete server behavior was established by the expense probes.
+- No update or delete server behavior was established by the expense probes;
+  duplicate removal must not be offered as a server action.
 - Local SQLite is the existing cache and survives relaunch and offline reading.
