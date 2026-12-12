@@ -30,75 +30,105 @@ The terms below are separate:
   for, or a server read-back result that positively identifies it. It is only
   then presented as saved.
 
-Cache writes and server writes must be ordered as follows:
+Capture and acknowledgement ordering:
 
-1. Capture the user's action in one local SQLite transaction.
-2. Add the queue entry and leave the cache row in an unresolved or
-   pending state.
-3. Send the queue entry to the server exactly once per attempt.
-4. Only a server success response (`201` for create) changes the expense to
+1. The app writes the cache row and queue entry in one SQLite transaction.
+   It must never commit them independently.
+2. When network and authentication are available, the app sends the queued write
+   once per attempt.
+3. Only a server success response (`201` for create) changes the expense to
    saved and stores the server id in the cache.
-5. A refusal changes the queue entry and cache row to refused. It does not
-   become saved.
-6. A timeout or connection loss changes the queue entry and cache row to
-   unknown. The local cache may remain for reading, but the app must not claim
-   server acceptance until an acknowledgement or successful read-back matches
-   the operation.
+4. A confirmed payload-refusal changes the expense and queue state to refused.
+5. A timeout, connection loss, `502`, `504`, or interrupted response changes
+   the outcome to unknown.
+6. A `401` or `403` changes the outcome to auth required and never proves that
+   the payload was refused or committed.
+7. An unknown or auth-required create is reconciled by read-back before any
+   resend. Automatic retry is prohibited.
 
 The user-facing cached list can show pending, refused, or unknown rows while
 offline, but cached balance is explicitly a local balance. The server collection
 is authoritative for anything labeled saved by the app.
 
-## 2. Outcome states and exact messages
+## 2. Money units
 
-There are only two write outcomes for the UI:
+The app stores entries and balances in whole kobo as integers. The expense API
+uses major currency units: create probes sent `5000`, while list probes returned
+`"5000.00"`.
 
-- **Refused**: the server returned an HTTP error before acknowledging the
-  expense. Known examples include `400` validation errors, `401` missing or
-  expired credentials, and `403` invalid credentials.
-- **Unknown**: no server refusal or success was received. This includes a
-  timeout, a lost connection, or an interrupted response after the server may
-  have committed the write.
+Before create, the app converts kobo to a major-unit JSON number exactly. For
+example, `500000` kobo becomes JSON `5000`; `50000` kobo becomes JSON `500`.
+The app must not send kobo as the API amount.
 
-These states must not collapse into one generic failure state.
+For read-back matching, the app parses every server list amount into integer
+kobo. `"5000.00"` becomes `500000` kobo; `"500.00"` becomes `50000` kobo.
+The comparison must not use JavaScript floating-point equality or raw string
+and number equality.
+
+## 3. Outcome states and exact messages
+
+The queue states are pending unsent, refused, unknown, auth required, and saved.
+
+### Pending unsent
+
+Exact message: `Expense waiting to send.`
+
+A pending write is sent when the app is in the foreground, network is available,
+and a valid account session exists. App start and network recovery may trigger a
+single send attempt. Signing out or losing network pauses the queue.
 
 ### Exact refused message
 
 `Expense not saved. The server refused the write.`
 
-The UI may show a specific reason below this line only when the reason is
-confirmed by the service. Raw server messages are not displayed as the whole
-error. Examples: `The amount must be greater than zero.` or
-`A name and an amount are required.`
+A row is refused only for a confirmed expense-payload refusal, such as `400`
+with `Amount must be greater than 0` or
+`expense_name and amount are required`. It is not valid to classify every HTTP
+error as refused. A raw server message is never the entire UI message.
 
 ### Exact unknown-outcome message
 
 `Save status unknown. The server outcome could not be confirmed.`
 
-No retry is started by this message alone. The row remains available in the
-local cache and queue, and the exact retry action is described below.
+Timeout, connection loss, `502`, `504`, proxy failure, and interrupted responses
+are unknown. No automatic retry follows unknown; the user chooses `Retry save`.
 
-## 3. Retry without duplicate protection
+### Auth required message
 
-- The client owns retries; the server never receives an automatic retry simply
-  because the app process restarted or lost connectivity.
-- Automatic retry is forbidden for an unknown outcome. A request is not retried
-  merely because a timeout elapsed or the connection dropped.
-- The user explicitly chooses `Retry save` from the unknown row or pending queue.
-- Before retrying a create, the app performs an authenticated read of the server
-  expense collection. It compares the captured name, amount, category, user id,
-  and an operation-time window against server rows.
-- If exactly one matching server row is found, the app records that server id,
-  marks the local row saved, and removes the queue entry. It does not resend.
-- If one or more matching rows are found but they cannot be distinguished, the
-  app presents `Possible duplicate found. Choose whether to keep only the server
-  copy or remove the duplicate.` and stops automatic action.
-- If no matching row is found, the app sends the original create payload once,
-  using the same stable local operation id for its record. The stable id is
-  recorded locally only; it is not evidence that the server deduplicates it,
-  because no server duplicate contract exists.
-- A second server match check is performed after the single retry response. If
-  the response is unknown again, no further automatic send is made.
+`Sign in to save this expense.`
+
+A `401` or `403` does not prove that the expense payload was refused or that the
+database committed it. It pauses the queue until sign-in or session revalidation.
+
+## 4. Retry and duplicate rule
+
+The client owns retries. Restart or network recovery must not automatically
+resend an unknown create.
+
+Before every create send, the app stores a baseline snapshot of server expense
+ids and rows. The baseline is captured immediately before the send; it is not
+computed from the device capture time or from `created_at`.
+
+Before any retry or auth-required resend:
+
+1. Read `/expenses` through an authenticated request.
+2. Normalize each server amount to integer kobo and compare exact name, category,
+   and amount kobo against the captured payload.
+3. Consider only server rows whose ids are absent from the baseline snapshot.
+4. If exactly one new matching row exists, store its server id, mark saved, and
+   remove the queue entry. Do not resend.
+5. If zero new matching rows exist, send the original payload once, with no
+   further automatic send.
+6. If more than one new row matches or the match is ambiguous, do not guess.
+   Show `Possible duplicate found. Choose whether to keep only the server copy or remove the duplicate.`
+
+The stable local operation id is recorded for queueing only. The service does
+not accept or echo it, so it does not prove server deduplication. The baseline
+snapshot prevents an earlier legitimate expense with the same fields from being
+mistaken for the current capture.
+
+A refused payload is never sent automatically. The user must edit it and choose
+`Try again`.
 
 The default retry affordance for an unknown create is `Retry save`. It must
 remain unavailable while an attempt is in progress. A refusal row is not
@@ -109,7 +139,7 @@ This rule makes duplicate submission detectable: matching server rows are
 reconciled before sending and presented to the user if a response remains
 ambiguous. It also prevents repeated automatic sends after a lost response.
 
-## 4. Existing phone-only entries and offline behavior
+## 5. Existing phone-only entries and offline behavior
 
 Existing entries already in SQLite before server writes are added are legacy
 phone-only entries. They have no server id and must not be described or shown as
@@ -128,22 +158,26 @@ server-saved.
 - Writing offline means capturing the data locally and queueing it. It does not
   mean server acceptance.
 
-## 5. Worked example: captured expense, lost response
+## 6. Worked example: captured expense, lost response
 
-A user captures an expense named `Bus fare`, amount `5000` kobo, category
-`Transport`, while connected.
+A user captures an expense named `Bus fare`, amount `500.00` naira (`50000`
+kobo), category `Transport`, while connected.
 
-1. The app atomically writes a pending cache row and a queue entry.
-2. The app shows `Bus fare` as pending in the local list and does not show
+1. The app writes the pending cache row and queue entry in one SQLite
+   transaction.
+2. The app shows `Expense waiting to send.` in the local list and does not show
    `Saved`.
-3. The app sends `POST /expenses` once.
+3. The app records baseline server ids and sends `POST /expenses` once with
+   JSON `{"expense_name":"Bus fare","amount":500,"category":"Transport"}`.
 4. The response is lost after the server commits the expense. The app does not
    receive `201` and must classify the outcome as unknown.
 5. The app updates the row and queue entry to unknown and shows:
    `Save status unknown. The server outcome could not be confirmed.`
 6. The user is told to choose `Retry save` only after connectivity is available.
-7. The user chooses `Retry save`. The app first reads `/expenses`.
-8. If exactly one matching `Bus fare` row exists, the app stores its server id,
+7. The user chooses `Retry save`. The app first reads `/expenses` and normalizes
+   list amounts such as `"500.00"` into `50000` kobo.
+8. If exactly one row added since the baseline snapshot matches `Bus fare`,
+   50000 kobo, and `Transport`, the app stores its server id,
    marks the row saved, removes the queue entry, and shows no duplicate.
 9. If no match is found, the app sends the original create payload once.
 10. If the server accepts the retry and returns `201`, the app stores the returned
@@ -161,6 +195,7 @@ is satisfied.
 ## Evidence this contract relies on
 
 - The expense collection is authenticated and reads from the server.
+- Create echo amounts are JSON numbers, while list amounts are decimal strings.
 - Create probes return `201` and a server expense id.
 - Repeating a create request returned `201` and a second record with a new id;
   the service provides no duplicate refusal.
