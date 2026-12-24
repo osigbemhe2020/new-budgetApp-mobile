@@ -20,11 +20,12 @@ type Props = {
   // Must resolve only after the entry is really stored, and throw if it was not.
   onSave: (entry: NewEntry) => Promise<void>;
   entry?: Entry | null;
+  initialDirection?: Direction;
 };
 
-export function EntryForm({ onSave, entry }: Props) {
+export function EntryForm({ onSave, entry, initialDirection = 'expense' }: Props) {
   const isEditing = entry !== null && entry !== undefined;
-  const [direction, setDirection] = useState<Direction>(entry?.direction ?? 'expense');
+  const [direction, setDirection] = useState<Direction>(entry?.direction ?? initialDirection);
   const [amount, setAmount] = useState(
     entry ? (entry.amountKobo / 100).toFixed(2) : ''
   );
@@ -51,7 +52,7 @@ export function EntryForm({ onSave, entry }: Props) {
       return;
     }
 
-    setDirection('expense');
+    setDirection(initialDirection);
     setAmount('');
     setLabel('');
     setCategory(null);
@@ -59,7 +60,7 @@ export function EntryForm({ onSave, entry }: Props) {
     pendingId.current = Crypto.randomUUID();
     setErrors({ amount: '', label: '', category: '' });
     setFormError('');
-  }, [entry]);
+  }, [entry, initialDirection]);
 
   const handleSave = async () => {
     if (savingRef.current) return;

@@ -127,3 +127,25 @@ export async function getBalanceKobo(userId: string): Promise<number> {
   );
   return row?.balance ?? 0;
 }
+
+export type EntryTotals = {
+  incomeKobo: number;
+  expenseKobo: number;
+};
+
+export async function getEntryTotals(userId: string): Promise<EntryTotals> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<EntryTotals>(
+    `SELECT
+       COALESCE(SUM(CASE WHEN direction = 'income' THEN amount_kobo ELSE 0 END), 0) AS incomeKobo,
+       COALESCE(SUM(CASE WHEN direction = 'expense' THEN amount_kobo ELSE 0 END), 0) AS expenseKobo
+     FROM entries
+     WHERE user_id = ?`,
+    userId
+  );
+
+  return {
+    incomeKobo: row?.incomeKobo ?? 0,
+    expenseKobo: row?.expenseKobo ?? 0,
+  };
+}

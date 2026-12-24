@@ -1,28 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
-import { addEntry, deleteEntry, getBalanceKobo, listRecentEntries, updateEntry } from './db';
+import { addEntry, deleteEntry, getEntryTotals, listRecentEntries, updateEntry } from './db';
 import type { Entry, NewEntry } from './types';
 
-export function useEntries(userId: string | null) {
+export function useEntries(userId: string | null, limit = 20) {
   const [entries, setEntries] = useState<Entry[] | null>(null); // null = not loaded yet
   const [balanceKobo, setBalanceKobo] = useState(0);
+  const [incomeKobo, setIncomeKobo] = useState(0);
+  const [expenseKobo, setExpenseKobo] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!userId) return;
     try {
-      const [list, balance] = await Promise.all([listRecentEntries(userId), getBalanceKobo(userId)]);
+      const [list, totals] = await Promise.all([listRecentEntries(userId, limit), getEntryTotals(userId)]);
       setEntries(list);
-      setBalanceKobo(balance);
+      setIncomeKobo(totals.incomeKobo);
+      setExpenseKobo(totals.expenseKobo);
+      setBalanceKobo(totals.incomeKobo - totals.expenseKobo);
       setLoadError(null);
     } catch {
       // Don't fall back to the empty state here: it would look like the data was lost.
       setLoadError('Could not read your entries. They have not been deleted.');
     }
-  }, [userId]);
+  }, [userId, limit]);
 
   useEffect(() => {
     setEntries(null); // never show the previous user's entries while the new ones load
     setBalanceKobo(0);
+    setIncomeKobo(0);
+    setExpenseKobo(0);
     refresh();
   }, [refresh]);
 
@@ -60,5 +66,5 @@ export function useEntries(userId: string | null) {
     [userId, refresh]
   );
 
-  return { entries, balanceKobo, loadError, refresh, save, update, remove };
+  return { entries, balanceKobo, incomeKobo, expenseKobo, loadError, refresh, save, update, remove };
 }

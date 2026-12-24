@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import * as SecureStore from 'expo-secure-store';
-import * as SplashScreen from 'expo-splash-screen';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { jwtDecode } from 'jwt-decode';
 import {
   normalizeSessionUser,
@@ -28,6 +28,7 @@ export type SessionStatus = 'loading' | 'authenticated' | 'unauthenticated';
 type SessionContextValue = {
   status: SessionStatus;
   session: SessionData | null;
+  hasAuthenticatedBefore: boolean;
   isReady: boolean;
   signIn: (token: string, user?: SessionUser | null) => Promise<void>;
   signOut: () => Promise<void>;
@@ -38,6 +39,7 @@ type SessionContextValue = {
 };
 
 const SESSION_KEY = 'budgetapp-session';
+const AUTH_HISTORY_KEY = '@budgetwise/has-authenticated-before';
 const DEFAULT_SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const API_BASE_URL = 'https://site--new-budgetapp-backend--vl2lrdxwsxyp.code.run';
 
@@ -74,7 +76,6 @@ function decodeTokenExpiry(token: string): number | null {
     return null;
   }
 }
-
 async function readStoredSession(): Promise<SessionData | null> {
   const raw = await SecureStore.getItemAsync(SESSION_KEY);
 
@@ -155,12 +156,12 @@ async function checkSessionWithServer(token: string): Promise<ProfileCheckResult
     clearTimeout(timeoutId);
   }
 }
-
 const SessionContext = createContext<SessionContextValue | undefined>(undefined);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>('loading');
+  const [hasAuthenticatedBefore, setHasAuthenticatedBefore] = useState(false);
   const [networkError, setNetworkError] = useState(false);
   const [sessionRejected, setSessionRejected] = useState(false);
 
@@ -168,6 +169,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let active = true;
 
     const bootstrapSession = async () => {
+      let authenticatedBefore = false;
+      try {
+        authenticatedBefore = (await AsyncStorage.getItem(AUTH_HISTORY_KEY)) === 'true';
+      } catch {
+        // A missing history flag keeps the first-time signup path available.
+      }
+
+      if (!active) return;
+      setHasAuthenticatedBefore(authenticatedBefore);
+
       try {
         const storedSession = await readStoredSession();
 
@@ -178,6 +189,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setStatus('unauthenticated');
           setNetworkError(false);
           return;
+        }
+
+        if (!authenticatedBefore) {
+          setHasAuthenticatedBefore(true);
+          try {
+            await AsyncStorage.setItem(AUTH_HISTORY_KEY, 'true');
+          } catch {
+            // Session restoration should not depend on this preference flag.
+          }
         }
 
       const check = await checkSessionWithServer(storedSession.token);
@@ -218,10 +238,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
         setSession(null);
         setStatus('unauthenticated');
-      } finally {
-        if (active) {
-          await SplashScreen.hideAsync();
-        }
       }
     };
 
@@ -247,6 +263,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
 
     await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(nextSession));
+    setHasAuthenticatedBefore(true);
+    try {
+      await AsyncStorage.setItem(AUTH_HISTORY_KEY, 'true');
+    } catch {
+      // Authentication should not fail because this preference could not persist.
+    }
 
     setSession(nextSession);
     setStatus('authenticated');
@@ -335,6 +357,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       status,
       session,
+      hasAuthenticatedBefore,
       isReady: status !== 'loading',
       signIn,
       signOut,
@@ -343,7 +366,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       clearNetworkError,
       retrySessionCheck,
     }),
-    [status, session, signIn, signOut, networkError, sessionRejected, clearNetworkError, retrySessionCheck],
+    [
+      status,
+      session,
+      hasAuthenticatedBefore,
+      signIn,
+      signOut,
+      networkError,
+      sessionRejected,
+      clearNetworkError,
+      retrySessionCheck,
+    ],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
