@@ -15,4 +15,7 @@ export type NewEntry = {
 // What the storage layer gives back.
 export type Entry = NewEntry & {
   createdAt: number; // unix ms, when it was recorded
+  serverId?: number | null;
+  origin?: 'legacy' | 'server';
+  syncState?: 'legacy' | 'synced';
 };

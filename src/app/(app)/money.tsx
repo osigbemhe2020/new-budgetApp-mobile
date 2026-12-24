@@ -1,49 +1,20 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppBottomNavigation } from '@/components/navigation/AppBottomNavigation';
+import { AppHeader } from '@/components/navigation/AppHeader';
 import { EntriesDashboard } from '@/entries/EntryDashboard';
 import { getAccountUserId } from '@/session/identity';
 import { useSession } from '@/session/SessionProvider';
 import { colors } from '@/theme/tokens';
 
 export default function MoneyScreen() {
-  const { session, signOut } = useSession();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const { session } = useSession();
   const userId = getAccountUserId(session?.user);
-
-  const handleLogout = async () => {
-    if (isLoggingOut) return;
-    setIsLoggingOut(true);
-    try {
-      await signOut();
-    } catch {
-      setIsLoggingOut(false);
-      Alert.alert('Logout Failed', 'Unable to clear your session. Please try again.', [{ text: 'OK' }]);
-    }
-  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
-        <View style={styles.brandGroup}>
-          <View style={styles.avatar}>
-            <Ionicons name="person" size={17} color={colors.white} />
-          </View>
-          <Text style={styles.brandName}>BudgetWise</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isLoggingOut ? 'Logging out' : 'Log out'}
-          style={styles.logoutButton}
-          onPress={handleLogout}
-          disabled={isLoggingOut}
-        >
-          <Ionicons name="log-out-outline" size={23} color={colors.white} />
-        </Pressable>
-      </View>
+      <AppHeader />
 
       <View style={styles.content}>
         {userId ? <EntriesDashboard userId={userId} view="money" /> : null}

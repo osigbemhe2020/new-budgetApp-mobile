@@ -10,9 +10,7 @@ import { FormField } from '@/components/auth/FormField';
 import { FormError } from '@/components/auth/FormError';
 import { PrimaryButton } from '@/components/auth/PrimaryButton';
 import { AuthFooterLink } from '@/components/auth/AuthFooterLink';
-
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://site--new-budgetapp-backend--vl2lrdxwsxyp.code.run';
+import { API_BASE_URL } from '@/lib/api/config';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -146,7 +144,11 @@ export default function LoginScreen() {
               autoCorrect={false}
               editable={!isSubmitting}
             />
-            <Pressable style={styles.forgot}>
+            <Pressable
+              style={styles.forgot}
+              accessibilityRole="link"
+              onPress={() => router.push('/(auth)/forgot-password')}
+            >
               <Text style={styles.forgotText}>Forgot Password?</Text>
             </Pressable>
           </View>

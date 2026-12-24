@@ -161,7 +161,13 @@ Decoded locally from the signin token: claims `id` (27), `email`, `iat`, `exp`; 
 
 ## Unverified routes
 
-`POST /auth/forgot-password` and `POST /auth/reset-password` are **UNVERIFIED**. They were not probed in any revision. This document makes no claim that they exist, that they work, or what their request or response shapes are.
+`POST /auth/forgot-password` and `POST /auth/reset-password` have not been probed against the deployed service. Their current backend source-level shape is recorded below for implementation reference only; runtime behavior remains unverified.
+
+### Source-level contract (not runtime verified)
+
+- `POST /auth/forgot-password` accepts `{"email":"<email>"}` and responds with a generic success message. The controller currently does not call the password-reset email service; when a user exists it includes the reset token and a development reset URL in a `debug` response property. The mobile app must not display or otherwise use that debug token.
+- `POST /auth/reset-password` accepts `{"token":"<reset token>","newPassword":"<password>"}`. The backend checks that the token is a password-reset token and has not expired (15-minute expiry), and requires at least 6 characters.
+- These details were read from `new-budgetApp-backend/routes/auth.route.js`, `controllers/auth.controller.js`, and `services/auth.service.js`; they are not established deployed API behavior.
 
 ---
 

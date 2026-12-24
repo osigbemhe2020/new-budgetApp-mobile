@@ -1,51 +1,21 @@
-import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { AppBottomNavigation } from '@/components/navigation/AppBottomNavigation';
+import { AppHeader } from '@/components/navigation/AppHeader';
 import { useSession } from '@/session/SessionProvider';
 import { EntriesDashboard } from '@/entries/EntryDashboard';
 import { colors } from '@/theme/tokens';
 import { getAccountUserId } from '@/session/identity';
 
 export default function DashboardScreen() {
-  const { session, signOut } = useSession();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const { session } = useSession();
   const user = session?.user;
   const userId = getAccountUserId(user);
   const firstName = user?.username?.trim().split(/\s+/)[0];
 
-  const handleLogout = async () => {
-    if (isLoggingOut) return;
-    setIsLoggingOut(true);
-
-    try {
-      await signOut();
-      // Navigation is handled by SessionGate in _layout.tsx once the status becomes 'unauthenticated'.
-    } catch {
-      setIsLoggingOut(false);
-      Alert.alert('Logout Failed', 'Unable to clear your session. Please try again.', [{ text: 'OK' }]);
-    }
-  };
-
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
-        <View style={styles.brandGroup}>
-          <View style={styles.avatar}>
-            <Ionicons name="person" size={18} color={colors.white} />
-          </View>
-          <Text style={styles.brandName}>BudgetWise</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          style={[styles.logoutButton, isLoggingOut && styles.logoutButtonDisabled]}
-          onPress={handleLogout}
-          disabled={isLoggingOut}
-        >
-          <Ionicons name="log-out-outline" size={23} color={colors.white} />
-        </Pressable>
-      </View>
+      <AppHeader />
 
       <View style={styles.content}>
         {userId ? <EntriesDashboard userId={userId} userName={firstName} /> : null}

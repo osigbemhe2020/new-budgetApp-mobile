@@ -27,6 +27,31 @@ async function open() {
       `);
     });
   }
+
+  const version = (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version ?? 0;
+  if (version < 2) {
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`
+        ALTER TABLE entries ADD COLUMN server_id INTEGER;
+        ALTER TABLE entries ADD COLUMN origin TEXT NOT NULL DEFAULT 'legacy';
+        ALTER TABLE entries ADD COLUMN sync_state TEXT NOT NULL DEFAULT 'legacy';
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_server_unique
+          ON entries (user_id, direction, server_id)
+          WHERE server_id IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS cycle_summary (
+          user_id TEXT PRIMARY KEY NOT NULL,
+          total_income_kobo INTEGER NOT NULL,
+          total_expense_kobo INTEGER NOT NULL,
+          balance_kobo INTEGER NOT NULL,
+          debt_kobo INTEGER NOT NULL DEFAULT 0,
+          cycle_start_date TEXT,
+          cycle_end_date TEXT,
+          fetched_at INTEGER NOT NULL
+        );
+        PRAGMA user_version = 2;
+      `);
+    });
+  }
   return db;
 }
 
@@ -93,8 +118,8 @@ export async function addEntry(userId: string, e: NewEntry): Promise<void> {
   const db = await getDb();
   await db.runAsync(
     `INSERT OR IGNORE INTO entries
-       (id, user_id, direction, amount_kobo, label, category, entry_date, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, user_id, direction, amount_kobo, label, category, entry_date, created_at, server_id, origin, sync_state)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 'legacy', 'legacy')`,
     e.id, userId, e.direction, e.amountKobo, e.label, e.category, e.date, Date.now()
   );
 }
@@ -106,7 +131,8 @@ export async function listRecentEntries(userId: string, limit = 20): Promise<Ent
   const db = await getDb();
   return db.getAllAsync<Entry>(
     `SELECT id, direction, amount_kobo AS amountKobo, label, category,
-            entry_date AS date, created_at AS createdAt
+            entry_date AS date, created_at AS createdAt,
+            server_id AS serverId, origin, sync_state AS syncState
        FROM entries
       WHERE user_id = ?
       ORDER BY entry_date DESC, created_at DESC
@@ -126,6 +152,84 @@ export async function getBalanceKobo(userId: string): Promise<number> {
     userId
   );
   return row?.balance ?? 0;
+}
+
+export async function upsertServerEntries(userId: string, entries: Entry[]): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    for (const entry of entries) {
+      if (entry.serverId == null) continue;
+      await db.runAsync(
+        `INSERT INTO entries
+           (id, user_id, direction, amount_kobo, label, category, entry_date, created_at, server_id, origin, sync_state)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'server', 'synced')
+         ON CONFLICT(id) DO UPDATE SET
+           direction = excluded.direction,
+           amount_kobo = excluded.amount_kobo,
+           label = excluded.label,
+           category = excluded.category,
+           entry_date = excluded.entry_date,
+           created_at = excluded.created_at,
+           origin = 'server',
+           sync_state = 'synced'`,
+        entry.id, userId, entry.direction, entry.amountKobo, entry.label,
+        entry.category ?? '', entry.date, entry.createdAt, entry.serverId
+      );
+    }
+  });
+}
+
+export type CycleSummary = {
+  totalIncomeKobo: number;
+  totalExpenseKobo: number;
+  balanceKobo: number;
+  debtKobo: number;
+  cycleStartDate: string | null;
+  cycleEndDate: string | null;
+  fetchedAt: number;
+};
+
+export async function saveCycleSummary(userId: string, summary: CycleSummary): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `INSERT INTO cycle_summary
+       (user_id, total_income_kobo, total_expense_kobo, balance_kobo, debt_kobo,
+        cycle_start_date, cycle_end_date, fetched_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       total_income_kobo = excluded.total_income_kobo,
+       total_expense_kobo = excluded.total_expense_kobo,
+       balance_kobo = excluded.balance_kobo,
+       debt_kobo = excluded.debt_kobo,
+       cycle_start_date = excluded.cycle_start_date,
+       cycle_end_date = excluded.cycle_end_date,
+       fetched_at = excluded.fetched_at`,
+    userId, summary.totalIncomeKobo, summary.totalExpenseKobo, summary.balanceKobo,
+    summary.debtKobo, summary.cycleStartDate, summary.cycleEndDate, summary.fetchedAt
+  );
+}
+
+export async function getCycleSummary(userId: string): Promise<CycleSummary | null> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{
+    total_income_kobo: number;
+    total_expense_kobo: number;
+    balance_kobo: number;
+    debt_kobo: number;
+    cycle_start_date: string | null;
+    cycle_end_date: string | null;
+    fetched_at: number;
+  }>('SELECT * FROM cycle_summary WHERE user_id = ?', userId);
+  if (!row) return null;
+  return {
+    totalIncomeKobo: row.total_income_kobo,
+    totalExpenseKobo: row.total_expense_kobo,
+    balanceKobo: row.balance_kobo,
+    debtKobo: row.debt_kobo,
+    cycleStartDate: row.cycle_start_date,
+    cycleEndDate: row.cycle_end_date,
+    fetchedAt: row.fetched_at,
+  };
 }
 
 export type EntryTotals = {

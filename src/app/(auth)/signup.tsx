@@ -11,9 +11,7 @@ import { PrimaryButton } from '@/components/auth/PrimaryButton';
 import { AuthFooterLink } from '@/components/auth/AuthFooterLink';
 import { PasswordStrength } from '@/components/auth/PasswordStrenght';
 import { isPasswordValid } from '@/utils/Passwordrules';
-
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://site--new-budgetapp-backend--vl2lrdxwsxyp.code.run';
+import { API_BASE_URL } from '@/lib/api/config';
 
 type SignupField = 'username' | 'email' | 'password' | 'confirmPassword';
 type SignupPayload = {

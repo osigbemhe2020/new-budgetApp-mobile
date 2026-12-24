@@ -13,12 +13,13 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, shadow } from '@/theme/tokens';
-import { formatDisplayDate } from '@/utils/date';
+import { formatCycleRange, formatDisplayDate } from '@/utils/date';
 import { CATEGORIES } from './categories';
 import { EntryForm } from './EntryForm';
 import { formatNaira } from './money';
 import type { Entry } from './types';
 import { useEntries } from './useEntries';
+import { useSession } from '@/session/SessionProvider';
 
 const categoryLabel = (value: string) => CATEGORIES.find((c) => c.value === value)?.label ?? value;
 
@@ -98,8 +99,24 @@ export function EntriesDashboard({
   userName?: string;
   view?: 'home' | 'money';
 }) {
-  const { entries, balanceKobo, incomeKobo, expenseKobo, loadError, refresh, save, update, remove } = useEntries(
+  const { session } = useSession();
+  const {
+    entries,
+    balanceKobo,
+    incomeKobo,
+    expenseKobo,
+    savingsKobo,
+    savingsRate,
+    cycleStartDate,
+    cycleEndDate,
+    loadError,
+    refresh,
+    save,
+    update,
+    remove,
+  } = useEntries(
     userId,
+    session?.token ?? null,
     view === 'money' ? 100 : 20,
   );
   const [formOpen, setFormOpen] = useState(false);
@@ -202,7 +219,11 @@ export function EntriesDashboard({
               <View style={styles.balanceTop}>
                 <View>
                   <Text style={styles.welcome}>Welcome back{userName ? `, ${userName}` : ''} 👋</Text>
-                  <Text style={styles.balanceLabel}>Your money at a glance</Text>
+                  <Text style={styles.balanceLabel}>
+                    {cycleStartDate && cycleEndDate
+                      ? formatCycleRange(cycleStartDate, cycleEndDate)
+                      : 'Cycle dates unavailable'}
+                  </Text>
                 </View>
                 <View style={styles.balanceMark}>
                   <Ionicons name="wallet-outline" size={20} color={colors.white} />
@@ -229,6 +250,21 @@ export function EntriesDashboard({
                 icon="arrow-down-outline"
                 tone="expense"
               />
+            </View>
+
+            <View style={styles.savingsStrip}>
+              <View style={styles.savingsStripIcon}>
+                <Ionicons name="save-outline" size={18} color="#2563EB" />
+              </View>
+              <View style={styles.savingsStripCopy}>
+                <Text style={styles.savingsStripLabel}>Projected Savings</Text>
+                <Text style={styles.savingsStripValue}>₦{formatNaira(savingsKobo)}</Text>
+              </View>
+              {savingsRate != null ? (
+                <View style={styles.savingsRatePill}>
+                  <Text style={styles.savingsRateText}>{savingsRate}%</Text>
+                </View>
+              ) : null}
             </View>
 
             <View style={styles.quickActions}>
@@ -330,6 +366,7 @@ export function EntriesDashboard({
               key={editingEntry?.id ?? `new-${newDirection}`}
               entry={editingEntry}
               initialDirection={newDirection}
+              serverBacked={!!session?.token}
               onSave={async (entry) => {
                 if (editingEntry) {
                   await update(editingEntry.id, {
@@ -552,6 +589,23 @@ const styles = StyleSheet.create({
   metricTitle: { color: colors.textMuted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
   metricDirection: { marginTop: 1, color: colors.textMuted, fontSize: 10, lineHeight: 14 },
   metricAmount: { color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '700' },
+  savingsStrip: {
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(37,99,235,0.12)',
+    borderRadius: radius.card,
+    backgroundColor: '#EFF6FF',
+  },
+  savingsStripIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: '#DBEAFE' },
+  savingsStripCopy: { flex: 1, gap: 2 },
+  savingsStripLabel: { color: colors.textMuted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  savingsStripValue: { color: colors.text, fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  savingsRatePill: { minWidth: 48, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#FFFFFF' },
+  savingsRateText: { color: '#2563EB', fontSize: 12, lineHeight: 16, fontWeight: '700' },
   quickActions: { flexDirection: 'row', gap: 12 },
   quickAction: {
     flex: 1,

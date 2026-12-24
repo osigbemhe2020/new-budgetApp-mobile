@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/theme/tokens';
 
-type AppTab = 'home' | 'money' | 'savings' | 'insights' | 'profile';
+type AppTab = 'home' | 'money' | 'savings' | 'insights' | 'profile' | 'settings';
 
 const tabs: { key: AppTab; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
   { key: 'home', label: 'Home', icon: 'home-outline' },
@@ -12,6 +12,7 @@ const tabs: { key: AppTab; label: string; icon: React.ComponentProps<typeof Ioni
   { key: 'savings', label: 'Savings', icon: 'cash-outline' },
   { key: 'insights', label: 'Insights', icon: 'stats-chart-outline' },
   { key: 'profile', label: 'Profile', icon: 'person-outline' },
+  { key: 'settings', label: 'Settings', icon: 'settings-outline' },
 ];
 
 export function AppBottomNavigation({ active }: { active: AppTab }) {
@@ -20,14 +21,22 @@ export function AppBottomNavigation({ active }: { active: AppTab }) {
   const navigate = (tab: AppTab) => {
     if (tab === 'home') router.replace('/(app)/dashboard' as any);
     if (tab === 'money') router.replace('/(app)/money' as any);
+    if (tab === 'savings') router.replace('/(app)/savings' as any);
+    if (tab === 'insights') router.replace('/(app)/insights' as any);
     if (tab === 'profile') router.replace('/(app)/profile' as any);
+    if (tab === 'settings') router.replace('/(app)/settings' as any);
   };
 
   return (
     <View style={styles.navigation}>
       {tabs.map((tab) => {
         const selected = tab.key === active;
-        const available = tab.key === 'home' || tab.key === 'money' || tab.key === 'profile';
+        const available = tab.key === 'home'
+          || tab.key === 'money'
+          || tab.key === 'savings'
+          || tab.key === 'insights'
+          || tab.key === 'profile'
+          || tab.key === 'settings';
 
         return (
           <Pressable
@@ -64,7 +73,7 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(195,198,215,0.35)',
     backgroundColor: colors.background,
   },
-  item: { width: 64, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
   iconPill: {
     minWidth: 42,
     height: 26,

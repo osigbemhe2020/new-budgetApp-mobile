@@ -1,9 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 
 import { AppBottomNavigation } from '@/components/navigation/AppBottomNavigation';
+import { AppHeader } from '@/components/navigation/AppHeader';
+import { request } from '@/lib/api/client';
 import { getAccountUserId } from '@/session/identity';
 import { useSession } from '@/session/SessionProvider';
 import { colors, radius, shadow } from '@/theme/tokens';
@@ -28,13 +31,38 @@ function formatMemberSince(createdAt?: string) {
   return `Member since ${date.toLocaleDateString('en-NG', { month: 'long', year: 'numeric' })}`;
 }
 
+type FinancialStanding = {
+  active_cycles: number;
+  debt_eligible: boolean;
+  cycles_until_debt: number;
+  current_interest_rate: number;
+  savings_percentage: number | null;
+};
+
 export default function ProfileScreen() {
+  const router = useRouter();
   const { session, signOut } = useSession();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const user = session?.user;
   const userId = getAccountUserId(user);
   const name = user?.username?.trim() || 'BudgetWise member';
   const memberSince = formatMemberSince(user?.created_at);
+  const [financialStanding, setFinancialStanding] = useState<FinancialStanding | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadFinancialStanding = async () => {
+      if (!session?.token) return;
+      const result = await request('/user/me', { token: session.token });
+      if (!active) return;
+      setFinancialStanding(
+        result.outcome === 'ok' ? result.body?.financial_standing ?? null : null,
+      );
+    };
+
+    void loadFinancialStanding();
+    return () => { active = false; };
+  }, [session?.token]);
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -53,22 +81,7 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.topBar}>
-        <View style={styles.topBarTitle}>
-          <View style={styles.topBarIcon}>
-            <Ionicons name="person-outline" size={17} color={colors.white} />
-          </View>
-          <Text style={styles.topBarText}>Profile</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Notifications"
-          onPress={() => showComingSoon('Notifications')}
-          style={styles.notificationButton}
-        >
-          <Ionicons name="notifications-outline" size={21} color={colors.white} />
-        </Pressable>
-      </View>
+      <AppHeader />
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.profileHero}>
@@ -83,10 +96,33 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.financialGrid}>
-          <ProfileMetric icon="sync-outline" label="Active Cycles" value="Not set" />
-          <ProfileMetric icon="pricetag-outline" label="Interest Rate" value="Not set" />
-          <ProfileMetric icon="shield-checkmark-outline" label="Debt Eligible" value="Not set" />
-          <ProfileMetric icon="save-outline" label="Savings Rate" value="Not set" />
+          <ProfileMetric
+            icon="sync-outline"
+            label="Active Cycles"
+            value={financialStanding ? `${financialStanding.active_cycles} / 6` : '—'}
+          />
+          <ProfileMetric
+            icon="pricetag-outline"
+            label="Interest Rate"
+            value={financialStanding ? `${financialStanding.current_interest_rate}%` : '—'}
+          />
+          <ProfileMetric
+            icon="shield-checkmark-outline"
+            label="Debt Eligible"
+            value={financialStanding ? (financialStanding.debt_eligible ? 'Yes' : 'No') : '—'}
+            detail={financialStanding
+              ? financialStanding.debt_eligible
+                ? 'Unlocked at 6 cycles'
+                : `${financialStanding.cycles_until_debt} more active cycle${financialStanding.cycles_until_debt === 1 ? '' : 's'}`
+              : undefined}
+          />
+          <ProfileMetric
+            icon="save-outline"
+            label="Savings Rate"
+            value={financialStanding?.savings_percentage != null
+              ? `${financialStanding.savings_percentage}%`
+              : financialStanding ? 'Not set' : '—'}
+          />
         </View>
 
         <View style={styles.cycleCard}>
@@ -113,12 +149,14 @@ export default function ProfileScreen() {
             <Pressable
               key={item.label}
               accessibilityRole="button"
-              onPress={() => showComingSoon(item.label)}
+              onPress={() => item.label === 'Settings'
+                ? router.push('/(app)/settings' as any)
+                : showComingSoon(item.label)}
               style={styles.linkRow}
             >
               <Ionicons name={item.icon} size={21} color={colors.textMuted} />
               <Text style={styles.linkLabel}>{item.label}</Text>
-              <Text style={styles.placeholderTag}>Soon</Text>
+              {item.label !== 'Settings' ? <Text style={styles.placeholderTag}>Soon</Text> : null}
               <Ionicons name="chevron-forward" size={16} color={colors.iconMuted} />
             </Pressable>
           ))}
@@ -147,10 +185,12 @@ function ProfileMetric({
   icon,
   label,
   value,
+  detail,
 }: {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   label: string;
   value: string;
+  detail?: string;
 }) {
   return (
     <View style={styles.metricCard}>
@@ -159,6 +199,7 @@ function ProfileMetric({
         <Text style={styles.metricLabel}>{label}</Text>
       </View>
       <Text style={styles.metricValue}>{value}</Text>
+      {detail ? <Text style={styles.metricDetail}>{detail}</Text> : null}
     </View>
   );
 }
@@ -231,7 +272,7 @@ const styles = StyleSheet.create({
   memberSince: { zIndex: 1, marginTop: 6, color: 'rgba(255,255,255,0.72)', fontSize: 12, lineHeight: 16 },
   financialGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   metricCard: {
-    width: '48.8%',
+    width: '48%',
     minHeight: 80,
     justifyContent: 'space-between',
     padding: 14,
@@ -242,6 +283,7 @@ const styles = StyleSheet.create({
   metricHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metricLabel: { color: colors.textSubtle, fontSize: 11, lineHeight: 16, fontWeight: '500' },
   metricValue: { color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '600' },
+  metricDetail: { color: colors.textMuted, fontSize: 10, lineHeight: 14 },
   cycleCard: {
     gap: 14,
     padding: 16,

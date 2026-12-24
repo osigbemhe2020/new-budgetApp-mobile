@@ -22,3 +22,14 @@ export function formatDisplayDate(value: string): string {
   const d = fromDateString(value);
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
+
+export function formatCycleRange(start: string, end: string): string {
+  const startDate = fromDateString(start.slice(0, 10));
+  const endDate = fromDateString(end.slice(0, 10));
+  const format = (date: Date) => `${MONTHS[date.getMonth()]} ${date.getDate()}`;
+
+  if (startDate.getFullYear() === endDate.getFullYear()) {
+    return `${format(startDate)} — ${format(endDate)}`;
+  }
+  return `${format(startDate)}, ${startDate.getFullYear()} — ${format(endDate)}, ${endDate.getFullYear()}`;
+}

@@ -1,5 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { FormField } from '@/components/ui/FormField';
 import { ChoiceGroup } from '@/components/ui/ChoiceGroup';
@@ -11,19 +12,15 @@ import { CATEGORIES, CategoryId } from './categories';
 import { isValidNairaInput, parseNairaToKobo } from './money';
 import type { Direction, Entry, NewEntry } from './types';
 
-const DIRECTIONS = [
-  { value: 'income', label: 'Money in' },
-  { value: 'expense', label: 'Money out' },
-] as const;
-
 type Props = {
   // Must resolve only after the entry is really stored, and throw if it was not.
   onSave: (entry: NewEntry) => Promise<void>;
   entry?: Entry | null;
   initialDirection?: Direction;
+  serverBacked?: boolean;
 };
 
-export function EntryForm({ onSave, entry, initialDirection = 'expense' }: Props) {
+export function EntryForm({ onSave, entry, initialDirection = 'expense', serverBacked = false }: Props) {
   const isEditing = entry !== null && entry !== undefined;
   const [direction, setDirection] = useState<Direction>(entry?.direction ?? initialDirection);
   const [amount, setAmount] = useState(
@@ -71,10 +68,10 @@ export function EntryForm({ onSave, entry, initialDirection = 'expense' }: Props
     if (!amount) next.amount = 'Enter an amount';
     else if (amountKobo === null) next.amount = 'Enter an amount above ₦0 with up to 2 decimal places';
     if (!label.trim()) next.label = 'Add a short label';
-    if (!category) next.category = 'Choose a category';
+    if (direction === 'expense' && !category) next.category = 'Choose a category';
 
     setErrors(next);
-    if (amountKobo === null || !category || next.label) return;
+    if (amountKobo === null || (direction === 'expense' && !category) || next.label) return;
 
     savingRef.current = true;
     setSaving(true);
@@ -87,7 +84,7 @@ export function EntryForm({ onSave, entry, initialDirection = 'expense' }: Props
         direction,
         label: label.trim(),
         date,
-        category,
+        category: category ?? 'other',
       });
     } catch {
       // Keep everything the user typed so they can retry.
@@ -100,13 +97,14 @@ export function EntryForm({ onSave, entry, initialDirection = 'expense' }: Props
 
   return (
     <View style={styles.form}>
-      <ChoiceGroup
-        fill
-        options={DIRECTIONS}
-        value={direction}
-        onChange={setDirection}
-        disabled={saving}
-      />
+      <View style={styles.directionBadge}>
+        <Ionicons
+          name={direction === 'income' ? 'arrow-down-circle-outline' : 'arrow-up-circle-outline'}
+          size={18}
+          color={direction === 'income' ? '#16804A' : '#BA1A1A'}
+        />
+        <Text style={styles.directionText}>{direction === 'income' ? 'Income' : 'Expense'}</Text>
+      </View>
 
       <FormField
         label="Amount"
@@ -141,19 +139,23 @@ export function EntryForm({ onSave, entry, initialDirection = 'expense' }: Props
         editable={!saving}
       />
 
-      <ChoiceGroup
-        label="Category"
-        options={CATEGORIES}
-        value={category}
-        onChange={(value) => {
-          setCategory(value);
-          if (errors.category) setErrors((e) => ({ ...e, category: '' }));
-        }}
-        error={errors.category}
-        disabled={saving}
-      />
+      {direction === 'expense' && (
+        <ChoiceGroup
+          label="Category"
+          options={CATEGORIES}
+          value={category}
+          onChange={(value) => {
+            setCategory(value);
+            if (errors.category) setErrors((e) => ({ ...e, category: '' }));
+          }}
+          error={errors.category}
+          disabled={saving}
+        />
+      )}
 
-      <DateField label="Date" value={date} onChange={setDate} />
+      {(!serverBacked || (entry?.origin === 'legacy')) && (
+        <DateField label="Date" value={date} onChange={setDate} />
+      )}
 
       <FormError message={formError} />
 
@@ -169,4 +171,15 @@ export function EntryForm({ onSave, entry, initialDirection = 'expense' }: Props
 
 const styles = StyleSheet.create({
   form: { gap: 16 },
+  directionBadge: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    backgroundColor: '#F1F3F8',
+  },
+  directionText: { color: '#434655', fontSize: 13, lineHeight: 18, fontWeight: '600' },
 });

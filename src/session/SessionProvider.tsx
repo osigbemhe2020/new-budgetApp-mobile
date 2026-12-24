@@ -14,6 +14,7 @@ import {
   normalizeSessionUser,
   type SessionUser,
 } from './identity';
+import { API_BASE_URL } from '@/lib/api/config';
 
 export type { SessionUser } from './identity';
 
@@ -41,7 +42,6 @@ type SessionContextValue = {
 const SESSION_KEY = 'budgetapp-session';
 const AUTH_HISTORY_KEY = '@budgetwise/has-authenticated-before';
 const DEFAULT_SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
-const API_BASE_URL = 'https://site--new-budgetapp-backend--vl2lrdxwsxyp.code.run';
 
 async function clearStoredSession() {
   try {
@@ -142,7 +142,17 @@ async function checkSessionWithServer(token: string): Promise<ProfileCheckResult
     });
 
     if (!response.ok) {
-      return { outcome: 'invalid' };
+      let body: any = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+
+      const message = typeof body?.message === 'string' ? body.message.toLowerCase() : '';
+      if (response.status === 401) return { outcome: 'invalid' };
+      if (response.status === 403 && message.includes('token')) return { outcome: 'invalid' };
+      return { outcome: 'unreachable' };
     }
 
     const body = await response.json();
